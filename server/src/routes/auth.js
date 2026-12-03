@@ -3,6 +3,7 @@ import { clearSessionCookie, createSession, setSessionCookie, SESSION_COOKIE, ha
 
 const OAUTH_COOKIE = 'kan_oauth';
 const OAUTH_TTL_SEC = 600;
+const SAFE_REDIRECT = /^\/(?![/\\])[^\s\\]*$/;
 
 export default async function authRoutes(app) {
   const { config, db, line } = app.deps;
@@ -14,7 +15,7 @@ export default async function authRoutes(app) {
     },
   }, async (req, reply) => {
     const r = req.query.redirect;
-    const redirect = typeof r === 'string' && r.startsWith('/') && !r.startsWith('//') && !r.startsWith('/\\') ? r : '/';
+    const redirect = typeof r === 'string' && SAFE_REDIRECT.test(r) ? r : '/';
     const state = randomBytes(16).toString('base64url');
     const nonce = randomBytes(16).toString('base64url');
     reply.setCookie(OAUTH_COOKIE, JSON.stringify({ state, nonce, redirect }), {
@@ -67,6 +68,8 @@ export default async function authRoutes(app) {
     if (!profile?.sub) return fail('failed');
 
     const isAdmin = config.adminLineUserIds.includes(profile.sub);
+    let token;
+    try {
     const { rows } = await db.query(
       `insert into users (line_user_id, display_name, picture_url, email, role, last_login_at)
        values ($1, $2, $3, $4, case when $5 then 'admin' else 'customer' end, now())
@@ -74,16 +77,20 @@ export default async function authRoutes(app) {
          display_name = excluded.display_name,
          picture_url = coalesce(excluded.picture_url, users.picture_url),
          email = coalesce(excluded.email, users.email),
-         role = case when $5 then 'admin' else users.role end,
+         role = case when $5 then 'admin' else 'customer' end,
          last_login_at = now()
        returning id::int as id`,
       [profile.sub, profile.name || 'LINE user', profile.picture ?? null, profile.email ?? null, isAdmin],
     );
-    const token = await createSession(db, rows[0].id, {
+    token = await createSession(db, rows[0].id, {
       userAgent: req.headers['user-agent'] ?? null,
       ip: req.ip,
       ttlDays: config.sessionTtlDays,
     });
+    } catch (err) {
+      req.log.error({ err }, 'LINE login: user/session creation failed');
+      return fail('failed');
+    }
     setSessionCookie(reply, token, config);
     reply.clearCookie(OAUTH_COOKIE, cookieOpts);
     return reply.redirect(`${config.appOrigin}${stored.redirect}`, 302);

@@ -58,5 +58,5 @@ export async function requireUser(req) {
 
 export async function requireAdmin(req) {
   await requireUser(req);
-  if (req.user.role !== 'admin') throw new AppError(403, 'forbidden', 'Admin only');
+  if (req.user.role !== 'admin' || !req.server.deps.config.adminLineUserIds.includes(req.user.line_user_id)) throw new AppError(403, 'forbidden', 'Admin only');
 }
