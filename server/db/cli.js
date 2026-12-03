@@ -24,6 +24,8 @@ try {
   }
 } catch (err) {
   console.error(err.message);
+  if (err.detail) console.error(`detail: ${err.detail}`);
+  if (err.position) console.error(`position: ${err.position}`);
   process.exitCode = 1;
 } finally {
   await client.end();

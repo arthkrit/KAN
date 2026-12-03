@@ -10,4 +10,5 @@ on conflict (slug) do nothing;
 
 insert into bundle_options (bundle_id, product_id)
 select b.id, p.id from bundles b cross join products p where b.slug = '3-pack'
+  and p.sku in ('KAN-LR-250','KAN-MR-250','KAN-DR-250')
 on conflict do nothing;

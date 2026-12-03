@@ -27,7 +27,8 @@ export async function migrate(client, dir = DEFAULT_MIGRATIONS_DIR) {
       await client.query('insert into schema_migrations (filename) values ($1)', [file]);
       await client.query('commit');
     } catch (err) {
-      await client.query('rollback');
+      await client.query('rollback').catch(() => {});
+      err.message = `${file}: ${err.message}`;
       throw err;
     }
     applied.push(file);

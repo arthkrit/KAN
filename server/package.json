@@ -3,11 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": { "node": ">=22.9" },
   "scripts": {
     "db:up": "docker compose up -d",
-    "db:migrate": "node db/cli.js migrate",
-    "db:seed": "node db/cli.js seed",
+    "db:migrate": "node --env-file-if-exists=.env db/cli.js migrate",
+    "db:seed": "node --env-file-if-exists=.env db/cli.js seed",
     "test": "node --test \"test/**/*.test.js\""
   },
   "dependencies": {

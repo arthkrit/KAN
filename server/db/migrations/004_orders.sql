@@ -82,6 +82,5 @@ create table order_status_history (
 );
 create index on order_status_history (order_id, created_at);
 
-
 create trigger orders_updated before update on orders for each row execute function set_updated_at();
 create trigger payments_updated before update on payments for each row execute function set_updated_at();

@@ -15,6 +15,8 @@ export async function withTestDb(fn, { migrations = true, seed = false } = {}) {
   const admin = new pg.Client({ connectionString: ADMIN_URL });
   await admin.connect();
   let client;
+  let failed = false;
+  let failure;
   try {
     await admin.query(`create database ${name}`);
     client = new pg.Client({ connectionString: urlFor(name) });
@@ -25,9 +27,21 @@ export async function withTestDb(fn, { migrations = true, seed = false } = {}) {
       await runSeed(client);
     }
     await fn(client);
+  } catch (err) {
+    failed = true;
+    failure = err;
   } finally {
-    if (client) await client.end().catch(() => {});
-    await admin.query(`drop database if exists ${name} with (force)`);
-    await admin.end();
+    try {
+      if (client) await client.end().catch(() => {});
+      await admin.query(`drop database if exists ${name} with (force)`);
+    } catch (dropErr) {
+      if (!failed) {
+        failed = true;
+        failure = dropErr;
+      }
+    } finally {
+      await admin.end();
+    }
   }
+  if (failed) throw failure;
 }

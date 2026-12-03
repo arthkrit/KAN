@@ -278,8 +278,8 @@ select b.id, p.id from bundles b cross join products p where b.slug = '3-pack';
 1. **Bundle completeness:** for a bundle line, `sum(child.qty) = bundles.pick_count`; every child product is in `bundle_options`; if `allow_duplicates = false`, every child qty is 1.
 2. **Bag count:** total bags of a product = top-level `qty` + Σ(child.qty × parent.qty).
 3. **Checkout (one transaction):** read cart → re-price from `products`/`bundles` → copy chosen address into `orders.ship_*` → write `order_items` → insert `order_status_history` → empty the cart.
-4. **Stock:** decrement `products.stock_qty` when the order becomes `paid` (`update … set stock_qty = stock_qty - n where stock_qty >= n`; fail = oversold). Restore it on `cancelled`/`refunded` after payment.
-5. **Payment webhook:** idempotent via `unique (provider, provider_ref)`; on `succeeded`, set `orders.status = 'paid'`, `paid_at`, and log history.
+4. **Stock:** decrement `products.stock_qty` when the order becomes `paid` (`update … set stock_qty = stock_qty - n where stock_qty >= n`; fail = oversold). Restore it on `cancelled`/`refunded` after payment. Restore follows the same conditional-transition pattern as rule 5: run the stock restore and history insert only if the conditional status update (`… where id=$1 and status=<expected current status>`) affected a row.
+5. **Payment webhook:** idempotent via `unique (provider, provider_ref)`; on `succeeded`, set `orders.status = 'paid'`, `paid_at`, and log history. The unique constraint only dedupes payment rows; the order transition must be a conditional update, `update orders set status='paid', paid_at=now() where id=$1 and status='pending_payment'`, and the stock decrement and history insert run only if that update affected a row.
 6. **Login:** verify the LINE ID token server-side → upsert `users` by `line_user_id` (refresh `display_name`, `picture_url`, `last_login_at`) → create a `sessions` row → set the cookie. Every cart/order endpoint requires a valid, unexpired, unrevoked session.
 7. `order_no` is generated per day: `KAN-YYYYMMDD-NNNN`.
 

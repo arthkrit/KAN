@@ -71,3 +71,14 @@ test('product used as bundle option cannot be deleted', () =>
   withTestDb(async (c) => {
     await assert.rejects(c.query(`delete from products where sku = 'KAN-LR-250'`), { code: '23503' });
   }, { seed: true }));
+
+test('seed re-run does not add non-seed products to the 3-pack', () =>
+  withTestDb(async (c) => {
+    await insProduct(c, { sku: 'EXTRA-1', slug: 'extra-1' });
+    await seed(c);
+    const { rows } = await c.query(
+      `select count(*)::int as n from bundle_options o join bundles b on b.id = o.bundle_id
+       where b.slug = '3-pack'`,
+    );
+    assert.equal(rows[0].n, 3);
+  }, { seed: true }));

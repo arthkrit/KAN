@@ -53,3 +53,14 @@ test('failed file rolls back and is not recorded', () =>
     const rec = await c.query("select 1 from schema_migrations where filename = '004_bad.sql'");
     assert.equal(rec.rowCount, 0);
   }));
+
+test('failing migration error names the file', () =>
+  withEnv(async (c, dir) => {
+    await migrate(c, dir);
+    await writeFile(path.join(dir, '005_bad.sql'), 'select 1/0;');
+    await assert.rejects(migrate(c, dir), (err) => {
+      assert.ok(err.message.includes('005_bad.sql'), err.message);
+      assert.equal(err.code, '22012');
+      return true;
+    });
+  }));
