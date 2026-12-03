@@ -16,7 +16,8 @@ export default async function adminRoutes(app) {
   const { db } = app.deps;
   const auth = { preHandler: requireAdmin };
 
-  // Keyset pagination on created_at. next_before is a microsecond-precision ISO string (null on the last page).
+  // Keyset pagination on (created_at, id). next_before is a microsecond-precision ISO string and
+  // next_before_id the matching order id (both null on the last page); pass both back as before/before_id.
   app.get('/admin/orders', {
     ...auth,
     schema: {
@@ -27,26 +28,30 @@ export default async function adminRoutes(app) {
           status: { type: 'string', enum: ORDER_STATUSES },
           limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
           before: { type: 'string', format: 'date-time' },
+          before_id: { type: 'integer', minimum: 1, maximum: 2147483647 },
         },
       },
     },
   }, async (req) => {
-    const { status, limit, before } = req.query;
+    const { status, limit, before, before_id: beforeId } = req.query;
     const { rows } = await db.query(
       `select o.id::int as id, o.order_no, o.status, o.total_satang, o.paid_at, o.created_at,
               to_char(o.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor,
               u.id::int as user_id, u.display_name, u.line_user_id
          from orders o join users u on u.id = o.user_id
         where ($1::text is null or o.status = $1)
-          and ($2::timestamptz is null or o.created_at < $2::timestamptz)
+          and ($2::timestamptz is null
+               or ($4::int is null and o.created_at < $2::timestamptz)
+               or (o.created_at, o.id) < ($2::timestamptz, $4::int))
         order by o.created_at desc, o.id desc
         limit $3`,
-      [status ?? null, before ?? null, limit + 1],
+      [status ?? null, before ?? null, limit + 1, beforeId ?? null],
     );
     const page = rows.slice(0, limit);
     return {
       orders: page.map(({ cursor, ...o }) => o),
       next_before: rows.length > limit ? page[page.length - 1].cursor : null,
+      next_before_id: rows.length > limit ? page[page.length - 1].id : null,
     };
   });
 

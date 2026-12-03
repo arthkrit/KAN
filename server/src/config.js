@@ -21,7 +21,7 @@ export function loadConfig(env) {
   return Object.freeze({
     databaseUrl: env.DATABASE_URL,
     port: int(env, 'PORT', 3000),
-    appOrigin: str(env, 'APP_ORIGIN', 'http://localhost:5179'),
+    appOrigin: str(env, 'APP_ORIGIN', 'http://localhost:5179').replace(/\/+$/, ''),
     apiBaseUrl,
     cookieSecure: env.COOKIE_SECURE === 'true',
     sessionTtlDays: int(env, 'SESSION_TTL_DAYS', 30),

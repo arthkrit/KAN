@@ -75,12 +75,12 @@ export function fakeOmise() {
   const fake = {
     calls: [],
     charges,
-    async createPromptPayCharge({ amount, orderNo }) {
-      fake.calls.push({ fn: 'createPromptPayCharge', amount, orderNo });
+    async createPromptPayCharge({ amount, orderNo, expiresAt }) {
+      fake.calls.push({ fn: 'createPromptPayCharge', amount, orderNo, expiresAt });
       return create((id) => ({
         amount,
         metadata: { order_no: orderNo },
-        expires_at: new Date(Date.now() + 86400000).toISOString(),
+        expires_at: expiresAt ?? new Date(Date.now() + 86400000).toISOString(),
         source: { type: 'promptpay', scannable_code: { image: { download_uri: `https://omise.test/qr/${id}.svg` } } },
       }));
     },

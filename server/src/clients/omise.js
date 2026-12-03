@@ -24,12 +24,14 @@ export function createOmiseClient(
   }
 
   return {
-    createPromptPayCharge({ amount, orderNo }) {
+    // expiresAt (ISO 8601, optional): Omise expires the QR itself at this time.
+    createPromptPayCharge({ amount, orderNo, expiresAt }) {
       return request('POST', '/charges', {
         amount: String(amount),
         currency: 'thb',
         'source[type]': 'promptpay',
         'metadata[order_no]': orderNo,
+        ...(expiresAt ? { expires_at: expiresAt } : {}),
       });
     },
 

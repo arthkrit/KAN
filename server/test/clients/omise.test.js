@@ -109,3 +109,14 @@ test('non-2xx error carries the HTTP status', async () => {
     await s.close();
   }
 });
+
+test('promptpay expiresAt is sent as expires_at', async () => {
+  const s = await stub(() => ({ json: charge }));
+  try {
+    const omise = createOmiseClient(testConfig(), fetch, { apiBase: s.base });
+    await omise.createPromptPayCharge({ amount: 100, orderNo: 'KAN-20261203-0003', expiresAt: '2026-12-03T10:30:00.000Z' });
+    assert.equal(new URLSearchParams(s.requests[0].body).get('expires_at'), '2026-12-03T10:30:00.000Z');
+  } finally {
+    await s.close();
+  }
+});

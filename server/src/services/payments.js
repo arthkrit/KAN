@@ -56,7 +56,9 @@ export async function startPayment(deps, userId, orderNo, { method, token }) {
     }
 
     const created = method === 'promptpay'
-      ? await omise.createPromptPayCharge({ amount: order.total_satang, orderNo })
+      ? await omise.createPromptPayCharge({
+        amount: order.total_satang, orderNo, expiresAt: new Date(deadline).toISOString(),
+      })
       : await omise.createCardCharge({
         amount: order.total_satang,
         token,

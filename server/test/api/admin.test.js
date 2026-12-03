@@ -223,3 +223,48 @@ test('GET /admin/products shows inactive and stock_qty', async () => {
     assert.equal(list.length, (await pool.query('select count(*)::int n from products')).rows[0].n);
   }, opts);
 });
+
+test('pagination with before + before_id does not skip orders sharing created_at', async () => {
+  await withApi(async ({ app, pool }) => {
+    const a = await admin(pool);
+    const o1 = await placeOrder(app, pool, { lineUserId: 'U-1' });
+    const o2 = await placeOrder(app, pool, { lineUserId: 'U-2' });
+    const o3 = await placeOrder(app, pool, { lineUserId: 'U-3' });
+    await pool.query("update orders set created_at = '2026-12-01T10:00:00Z' where id = any($1)", [[o1.orderId, o2.orderId, o3.orderId]]);
+    const seen = [];
+    let url = '/admin/orders?limit=1';
+    for (let i = 0; i < 5; i++) {
+      const page = (await req(app, a.cookie, 'GET', url)).json();
+      seen.push(...page.orders.map((o) => o.order_no));
+      if (!page.next_before) break;
+      url = `/admin/orders?limit=1&before=${encodeURIComponent(page.next_before)}&before_id=${page.next_before_id}`;
+    }
+    assert.deepEqual(seen, [o3.orderNo, o2.orderNo, o1.orderNo]);
+  }, opts);
+});
+
+test('refund from delivered leaves stock', async () => {
+  await withApi(async ({ app, pool }) => {
+    const a = await admin(pool);
+    const o = await paidOrder(app, pool, { stock: 50, qty: 2 });
+    await patch(app, a, o.orderNo, { status: 'packing' });
+    await patch(app, a, o.orderNo, { status: 'shipped', carrier: 'K', tracking_no: 'T' });
+    await patch(app, a, o.orderNo, { status: 'delivered' });
+    const res = await patch(app, a, o.orderNo, { status: 'refunded', note: 'damaged' });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.json().status, 'refunded');
+    assert.equal(await stockOf(pool, o.productId), 48);
+  }, opts);
+});
+
+test('customer order view hides admin notes and changed_by', async () => {
+  await withApi(async ({ app, pool }) => {
+    const a = await admin(pool);
+    const o = await paidOrder(app, pool);
+    await patch(app, a, o.orderNo, { status: 'packing', note: 'secret internal note' });
+    const res = await app.inject({ method: 'GET', url: `/orders/${o.orderNo}`, headers: { cookie: o.cookie } });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.ok(!res.body.includes('secret internal note'));
+    for (const h of res.json().history) assert.deepEqual(Object.keys(h).sort(), ['created_at', 'from_status', 'to_status']);
+  }, opts);
+});

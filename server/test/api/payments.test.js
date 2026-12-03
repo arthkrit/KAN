@@ -19,7 +19,7 @@ test('promptpay creates charge and payment(method promptpay, provider omise, sta
     assert.equal(body.order_status, 'pending_payment');
     assert.equal(body.qr_image_url, 'https://omise.test/qr/chrg_test_1.svg');
     assert.ok(body.expires_at);
-    assert.deepEqual(omise.calls, [{ fn: 'createPromptPayCharge', amount: total, orderNo }]);
+    assert.deepEqual(omise.calls.map(({ expiresAt, ...c }) => c), [{ fn: 'createPromptPayCharge', amount: total, orderNo }]);
     const { rows } = await pool.query('select id::int as id, order_id::int as order_id, provider, provider_ref, method, status, amount_satang from payments');
     assert.deepEqual(rows, [{ id: body.payment_id, order_id: orderId, provider: 'omise', provider_ref: 'chrg_test_1', method: 'promptpay', status: 'pending', amount_satang: total }]);
   });
@@ -186,4 +186,15 @@ test('pay with 3 minutes to the deadline still succeeds', async () => {
     const res = await pay(app, cookie, orderNo, { method: 'promptpay' });
     assert.equal(res.statusCode, 200, res.body);
   }, { now: () => new Date(Date.now() + offsetMs) });
+});
+
+test('promptpay charge asks Omise to expire the QR at the order deadline', async () => {
+  await withApi(async ({ app, pool, omise, config }) => {
+    const { cookie, orderNo, orderId } = await placeOrder(app, pool);
+    const { rows: [o] } = await pool.query('select created_at from orders where id = $1', [orderId]);
+    const res = await pay(app, cookie, orderNo, { method: 'promptpay' });
+    assert.equal(res.statusCode, 200, res.body);
+    const call = omise.calls.find((c) => c.fn === 'createPromptPayCharge');
+    assert.equal(call.expiresAt, new Date(o.created_at.getTime() + config.orderPaymentTtlMin * 60000).toISOString());
+  });
 });

@@ -52,3 +52,8 @@ test('LINE_CALLBACK_URL defaults from API_BASE_URL', () => {
   );
   assert.equal(loadConfig({ ...REQUIRED, LINE_CALLBACK_URL: 'https://x/cb' }).lineCallbackUrl, 'https://x/cb');
 });
+
+test('APP_ORIGIN trailing slashes are stripped', () => {
+  assert.equal(loadConfig({ ...REQUIRED, APP_ORIGIN: 'https://kan.example/' }).appOrigin, 'https://kan.example');
+  assert.equal(loadConfig({ ...REQUIRED, APP_ORIGIN: 'https://kan.example//' }).appOrigin, 'https://kan.example');
+});
