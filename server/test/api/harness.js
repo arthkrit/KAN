@@ -57,10 +57,76 @@ export async function loginAs(pool, { lineUserId = 'U-test', role = 'customer', 
   return { userId, cookie: `kan_session=${token}` };
 }
 
-// Filled in by a later task (Omise charges).
-
+// Same interface as src/clients/omise.js. Charges live in memory, keyed by id (chrg_test_N);
+// every method returns a copy, like a JSON response would.
 export function fakeOmise() {
-  return { calls: [] };
+  let seq = 0;
+  const charges = new Map();
+  const copy = (c) => JSON.parse(JSON.stringify(c));
+  function create(fields) {
+    const id = `chrg_test_${++seq}`;
+    const charge = {
+      object: 'charge', id, currency: 'thb', status: 'pending', paid: false,
+      failure_code: null, failure_message: null, authorize_uri: null, ...fields(id),
+    };
+    charges.set(id, charge);
+    return copy(charge);
+  }
+  const fake = {
+    calls: [],
+    charges,
+    async createPromptPayCharge({ amount, orderNo }) {
+      fake.calls.push({ fn: 'createPromptPayCharge', amount, orderNo });
+      return create((id) => ({
+        amount,
+        metadata: { order_no: orderNo },
+        expires_at: new Date(Date.now() + 86400000).toISOString(),
+        source: { type: 'promptpay', scannable_code: { image: { download_uri: `https://omise.test/qr/${id}.svg` } } },
+      }));
+    },
+    async createCardCharge({ amount, token, orderNo, returnUri }) {
+      fake.calls.push({ fn: 'createCardCharge', amount, token, orderNo, returnUri });
+      return create((id) => ({
+        amount,
+        metadata: { order_no: orderNo },
+        return_uri: returnUri,
+        ...(token === 'tokn_success' ? { status: 'successful', paid: true }
+          : token === 'tokn_fail' ? { status: 'failed', failure_code: 'insufficient_fund', failure_message: 'insufficient funds' }
+            : { authorize_uri: `https://omise.test/3ds/${id}` }),
+      }));
+    },
+    // Simulate a state change at Omise; `patch` can also alter e.g. amount.
+    setStatus(id, status, patch = {}) {
+      const charge = charges.get(id);
+      if (!charge) throw new Error(`fakeOmise: no charge ${id}`);
+      Object.assign(charge, { status, paid: status === 'successful' }, patch);
+    },
+    async getCharge(id) {
+      fake.calls.push({ fn: 'getCharge', id });
+      const charge = charges.get(id);
+      if (!charge) throw new Error(`Omise request failed: 404 (${id})`);
+      return copy(charge);
+    },
+  };
+  return fake;
+}
+
+const addressSql = `insert into addresses (user_id, recipient_name, phone, line1, subdistrict, district, province, postal_code, is_default)
+  values ($1,'Somchai','0812345678','1 Main Rd','Sub','Dist','Bangkok','10110', true) returning id::int as id`;
+
+// Logged-in user with a fresh pending_payment order for `qty` bags of KAN-LR-250 (all stock set to `stock`).
+export async function placeOrder(app, pool, { stock = 50, qty = 2, lineUserId = 'U-test' } = {}) {
+  const { userId, cookie } = await loginAs(pool, { lineUserId });
+  await pool.query('update products set stock_qty = $1', [stock]);
+  const addressId = (await pool.query(addressSql, [userId])).rows[0].id;
+  const productId = (await pool.query("select id::int as id from products where sku = 'KAN-LR-250'")).rows[0].id;
+  const headers = { cookie, origin: ORIGIN };
+  let res = await app.inject({ method: 'POST', url: '/cart/items', headers, payload: { product_id: productId, qty } });
+  if (res.statusCode !== 200 && res.statusCode !== 201) throw new Error(`add to cart: ${res.body}`);
+  res = await app.inject({ method: 'POST', url: '/checkout', headers, payload: { address_id: addressId } });
+  if (res.statusCode !== 201) throw new Error(`checkout: ${res.body}`);
+  const order = res.json();
+  return { userId, cookie, productId, orderId: order.id, orderNo: order.order_no, total: order.total_satang };
 }
 
 export async function withApi(fn, { seed = true, config: overrides, line, omise, now, plugins } = {}) {

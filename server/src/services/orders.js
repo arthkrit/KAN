@@ -1,6 +1,6 @@
 import { AppError } from '../http/errors.js';
 import { inTx } from '../db/tx.js';
-import { priceCart } from './pricing.js';
+import { priceCart, bagCounts } from './pricing.js';
 
 const bangkokDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' });
 
@@ -138,5 +138,123 @@ export async function cancelOrder(db, userId, orderNo) {
       [rows[0].id, userId],
     );
     return orderView(c, rows[0].id);
+  });
+}
+
+// ───────── payments → order ─────────
+
+const OMISE_STATUS = { successful: 'succeeded', failed: 'failed', expired: 'expired', pending: 'pending' };
+// Local payment states that a later Omise report must not overwrite.
+const FINAL_PAYMENT_STATUS = new Set(['succeeded', 'refunded']);
+
+async function addNote(c, orderId, status, note) {
+  await c.query(
+    `insert into order_status_history (order_id, from_status, to_status, changed_by, note) values ($1, $2, $2, null, $3)`,
+    [orderId, status, note],
+  );
+}
+
+const paidNote = (chargeId) => `charge ${chargeId}`;
+
+// markPaid inside an existing transaction. Outcomes:
+//   'paid'         order moved pending_payment → paid (stock taken all-or-nothing)
+//   'after_cancel' order was cancelled: refund note
+//   'duplicate'    order already paid by another charge: refund note
+//   'already'      this charge already paid the order: nothing
+async function markPaidTx(c, orderId, chargeId) {
+  const { rows: won } = await c.query(
+    `update orders set status = 'paid', paid_at = now() where id = $1 and status = 'pending_payment' returning id`,
+    [orderId],
+  );
+  if (!won.length) {
+    const { rows: [o] } = await c.query('select status from orders where id = $1', [orderId]);
+    if (!o) throw new Error(`markPaid: order ${orderId} not found`);
+    if (o.status === 'cancelled') {
+      await addNote(c, orderId, 'cancelled', `paid after cancellation — refund ${chargeId} in Omise dashboard`);
+      return 'after_cancel';
+    }
+    const { rowCount } = await c.query(
+      `select 1 from order_status_history
+        where order_id = $1 and from_status = 'pending_payment' and to_status = 'paid' and note = $2`,
+      [orderId, paidNote(chargeId)],
+    );
+    if (rowCount) return 'already';
+    await addNote(c, orderId, o.status, `duplicate payment — refund ${chargeId} in Omise dashboard`);
+    return 'duplicate';
+  }
+
+  // Stock: all-or-nothing (DB spec rules 2 and 4). Products in id order so concurrent payments lock alike.
+  const { rows: lines } = await c.query(
+    `select id::int as id, parent_item_id::int as parent_item_id, product_id::int as product_id,
+            bundle_id::int as bundle_id, qty
+       from order_items where order_id = $1`,
+    [orderId],
+  );
+  const counts = [...bagCounts(lines)].sort((a, b) => a[0] - b[0]);
+  let short = null;
+  await c.query('savepoint take_stock');
+  for (const [productId, n] of counts) {
+    const { rowCount } = await c.query(
+      'update products set stock_qty = stock_qty - $2 where id = $1 and stock_qty >= $2',
+      [productId, n],
+    );
+    if (!rowCount) {
+      short = { productId, n };
+      break;
+    }
+  }
+  if (short) {
+    await c.query('rollback to savepoint take_stock');
+  } else {
+    await c.query('release savepoint take_stock');
+    await c.query('update orders set stock_deducted = true where id = $1', [orderId]);
+  }
+
+  await c.query(
+    `insert into order_status_history (order_id, from_status, to_status, changed_by, note)
+     values ($1, 'pending_payment', 'paid', null, $2)`,
+    [orderId, paidNote(chargeId)],
+  );
+  if (short) {
+    const { rows: [p] } = await c.query('select sku from products where id = $1', [short.productId]);
+    await addNote(c, orderId, 'paid', `stock short: ${p.sku} needs ${short.n}`);
+  }
+  return 'paid';
+}
+
+export function markPaid(deps, orderId, chargeId) {
+  return inTx(deps.db, (c) => markPaidTx(c, orderId, chargeId));
+}
+
+// Apply an Omise charge (always one fetched from Omise, never a webhook body) to our records.
+// The payments row is locked for the whole transaction, so concurrent calls for the same
+// charge serialize: only the first sees the change to 'succeeded' and runs markPaid.
+export async function syncCharge(deps, charge) {
+  const status = OMISE_STATUS[charge?.status];
+  if (typeof charge?.id !== 'string' || !status) return;
+  await inTx(deps.db, async (c) => {
+    const { rows: [p] } = await c.query(
+      `select id, order_id::int as order_id, status, amount_satang
+         from payments where provider = 'omise' and provider_ref = $1 for update`,
+      [charge.id],
+    );
+    if (!p || p.status === status || FINAL_PAYMENT_STATUS.has(p.status)) return;
+    await c.query(
+      `update payments set status = $2, raw_payload = $3,
+              paid_at = case when $2 = 'succeeded' then now() else paid_at end
+        where id = $1`,
+      [p.id, status, charge],
+    );
+    if (status !== 'succeeded') return;
+
+    const { rows: [o] } = await c.query('select status, total_satang from orders where id = $1', [p.order_id]);
+    const amountOk = charge.amount === p.amount_satang && p.amount_satang === o.total_satang
+      && String(charge.currency).toLowerCase() === 'thb';
+    if (!amountOk) {
+      await addNote(c, p.order_id, o.status,
+        `amount mismatch: charge ${charge.id} is ${charge.amount} ${charge.currency}, order total ${o.total_satang} satang — not marked paid`);
+      return;
+    }
+    await markPaidTx(c, p.order_id, charge.id);
   });
 }
