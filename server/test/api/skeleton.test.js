@@ -77,3 +77,64 @@ test('buildApp decorates deps', async () => {
     assert.ok(app.deps.now() instanceof Date);
   });
 });
+
+import { AppError } from '../../src/http/errors.js';
+
+async function throwaway(app) {
+  app.get('/t/app-error', async () => { throw new AppError(422, 'bundle_incomplete', 'x'); });
+  app.post('/t/schema', {
+    schema: { body: { type: 'object', required: ['n'], properties: { n: { type: 'integer' } } } },
+  }, async () => ({ ok: true }));
+  app.get('/t/boom', async () => { throw new Error('secret detail'); });
+  app.get('/t/upstream', async () => {
+    const e = new Error('upstream detail');
+    e.statusCode = 400;
+    throw e;
+  });
+}
+
+test('error handler: AppError → its status/code/message', async () => {
+  await withApi(async ({ app }) => {
+    const res = await app.inject({ method: 'GET', url: '/t/app-error' });
+    assert.equal(res.statusCode, 422);
+    assert.deepEqual(res.json(), { error: { code: 'bundle_incomplete', message: 'x' } });
+  }, { plugins: [throwaway] });
+});
+
+test('error handler: schema validation failure → 400 invalid_request', async () => {
+  await withApi(async ({ app }) => {
+    const res = await app.inject({ method: 'POST', url: '/t/schema', headers: { origin: ORIGIN }, payload: { n: 'abc' } });
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.json().error.code, 'invalid_request');
+  }, { plugins: [throwaway] });
+});
+
+test('error handler: unexpected Error → 500 without leaking detail', async () => {
+  await withApi(async ({ app }) => {
+    const res = await app.inject({ method: 'GET', url: '/t/boom' });
+    assert.equal(res.statusCode, 500);
+    assert.equal(res.json().error.code, 'internal_error');
+    assert.ok(!res.body.includes('secret detail'));
+    assert.ok(!/\bat\s.+\(.+\)/.test(res.body));
+  }, { plugins: [throwaway] });
+});
+
+test('error handler: non-Fastify error with statusCode 400 → 500 without echo', async () => {
+  await withApi(async ({ app }) => {
+    const res = await app.inject({ method: 'GET', url: '/t/upstream' });
+    assert.equal(res.statusCode, 500);
+    assert.equal(res.json().error.code, 'internal_error');
+    assert.ok(!res.body.includes('upstream detail'));
+  }, { plugins: [throwaway] });
+});
+
+test('error handler: malformed JSON body (Fastify error) → 400 invalid_request', async () => {
+  await withApi(async ({ app }) => {
+    const res = await app.inject({
+      method: 'POST', url: '/t/schema',
+      headers: { origin: ORIGIN, 'content-type': 'application/json' }, payload: '{bad',
+    });
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.json().error.code, 'invalid_request');
+  }, { plugins: [throwaway] });
+});

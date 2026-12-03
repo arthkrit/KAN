@@ -27,14 +27,14 @@ export function fakeOmise() {
   return { calls: [] };
 }
 
-export async function withApi(fn, { seed = true, config: overrides, line, omise, now } = {}) {
+export async function withApi(fn, { seed = true, config: overrides, line, omise, now, plugins } = {}) {
   await withTestDb(
     async (_client, { url }) => {
       const pool = new pg.Pool({ connectionString: url });
       const config = testConfig({ databaseUrl: url, ...overrides });
       const l = line ?? fakeLine();
       const o = omise ?? fakeOmise();
-      const app = await buildApp({ config, db: pool, line: l, omise: o, ...(now ? { now } : {}) });
+      const app = await buildApp({ config, db: pool, line: l, omise: o, ...(now ? { now } : {}), ...(plugins ? { plugins } : {}) });
       try {
         await fn({ app, pool, line: l, omise: o, config });
       } finally {

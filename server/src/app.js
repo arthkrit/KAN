@@ -8,7 +8,7 @@ import publicRoutes from './routes/public.js';
 // Later tasks append their route plugins here.
 const routePlugins = [publicRoutes];
 
-export async function buildApp({ config, db, line, omise, now = () => new Date(), logger = false }) {
+export async function buildApp({ config, db, line, omise, now = () => new Date(), logger = false, plugins = [] }) {
   const app = Fastify({ logger });
   app.decorate('deps', { config, db, line, omise, now });
 
@@ -18,7 +18,7 @@ export async function buildApp({ config, db, line, omise, now = () => new Date()
   app.setErrorHandler(errorHandler);
   app.setNotFoundHandler(notFoundHandler);
 
-  for (const plugin of routePlugins) await app.register(plugin);
+  for (const plugin of [...routePlugins, ...plugins]) await app.register(plugin);
   await app.ready();
   return app;
 }

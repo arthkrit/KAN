@@ -18,7 +18,7 @@ export function errorHandler(err, req, reply) {
   if (err.validation) {
     return reply.status(400).send(body('invalid_request', err.message));
   }
-  if (err.statusCode && err.statusCode >= 400 && err.statusCode < 500) {
+  if ((err instanceof SyntaxError || (typeof err.code === 'string' && err.code.startsWith('FST_'))) && err.statusCode >= 400 && err.statusCode < 500) {
     // Fastify-level client errors (malformed JSON, unsupported media type, ...).
     return reply.status(err.statusCode).send(body('invalid_request', err.message));
   }
