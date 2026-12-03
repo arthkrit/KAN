@@ -7,9 +7,10 @@ import publicRoutes from './routes/public.js';
 import authRoutes from './routes/auth.js';
 import meRoutes from './routes/me.js';
 import addressRoutes from './routes/addresses.js';
+import cartRoutes from './routes/cart.js';
 
 // Later tasks append their route plugins here.
-const routePlugins = [publicRoutes, authRoutes, meRoutes, addressRoutes];
+const routePlugins = [publicRoutes, authRoutes, meRoutes, addressRoutes, cartRoutes];
 
 export async function buildApp({ config, db, line, omise, now = () => new Date(), logger = false, plugins = [] }) {
   const app = Fastify({ logger, ajv: { customOptions: { removeAdditional: false } } }); // reject (not strip) unknown body props

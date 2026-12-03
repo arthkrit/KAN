@@ -1,5 +1,6 @@
 import { requireUser } from '../http/auth.js';
 import { AppError } from '../http/errors.js';
+import { inTx } from '../db/tx.js';
 
 const COLS = 'id::int as id, recipient_name, phone, line1, line2, subdistrict, district, province, postal_code, is_default, created_at, updated_at';
 const FIELDS = ['recipient_name', 'phone', 'line1', 'line2', 'subdistrict', 'district', 'province', 'postal_code'];
@@ -40,21 +41,6 @@ const idParams = {
   required: ['id'],
   properties: { id: { type: 'integer', minimum: 1 } },
 };
-
-async function inTx(db, fn) {
-  const client = await db.connect();
-  try {
-    await client.query('begin');
-    const out = await fn(client);
-    await client.query('commit');
-    return out;
-  } catch (err) {
-    await client.query('rollback').catch(() => {});
-    throw err;
-  } finally {
-    client.release();
-  }
-}
 
 export default async function addressRoutes(app) {
   const { db } = app.deps;
