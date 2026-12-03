@@ -3,12 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.9" },
+  "engines": {
+    "node": ">=18.19"
+  },
   "scripts": {
     "db:up": "docker compose up -d",
-    "db:migrate": "node --env-file-if-exists=.env db/cli.js migrate",
-    "db:seed": "node --env-file-if-exists=.env db/cli.js seed",
-    "test": "node --test \"test/**/*.test.js\""
+    "db:migrate": "node db/cli.js migrate",
+    "db:seed": "node db/cli.js seed",
+    "test": "node --test"
   },
   "dependencies": {
     "pg": "^8.11.0"

@@ -1,5 +1,8 @@
 import pg from 'pg';
 import { migrate } from './migrate.js';
+import { loadEnv } from './env.js';
+
+loadEnv();
 
 const command = process.argv[2];
 const url = process.env.DATABASE_URL;
