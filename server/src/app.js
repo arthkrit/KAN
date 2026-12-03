@@ -4,9 +4,11 @@ import cors from '@fastify/cors';
 import { errorHandler, notFoundHandler } from './http/errors.js';
 import { originHook } from './http/auth.js';
 import publicRoutes from './routes/public.js';
+import authRoutes from './routes/auth.js';
+import meRoutes from './routes/me.js';
 
 // Later tasks append their route plugins here.
-const routePlugins = [publicRoutes];
+const routePlugins = [publicRoutes, authRoutes, meRoutes];
 
 export async function buildApp({ config, db, line, omise, now = () => new Date(), logger = false, plugins = [] }) {
   const app = Fastify({ logger });

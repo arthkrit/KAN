@@ -2,6 +2,7 @@ import pg from 'pg';
 import { withTestDb } from '../helpers/testDb.js';
 import { loadConfig } from '../../src/config.js';
 import { buildApp } from '../../src/app.js';
+import { createSession } from '../../src/http/auth.js';
 
 export const ORIGIN = 'http://localhost:5179';
 
@@ -18,10 +19,45 @@ export function testConfig(overrides = {}) {
   return Object.freeze({ ...base, ...overrides });
 }
 
-// Filled in by later tasks (LINE login, Omise charges).
-export function fakeLine() {
-  return { calls: [] };
+// Same interface as src/clients/line.js. verifyIdToken fails unless the nonce matches
+// the one given to the latest authorizeUrl call.
+export function fakeLine({ profile = { sub: 'U-test', name: 'Test' } } = {}) {
+  const fake = {
+    calls: [],
+    profile,
+    lastNonce: null,
+    authorizeUrl(state, nonce) {
+      fake.calls.push({ fn: 'authorizeUrl', state, nonce });
+      fake.lastNonce = nonce;
+      const q = new URLSearchParams({ state, nonce, scope: 'openid profile email', client_id: 'test-channel' });
+      return `https://access.line.me/oauth2/v2.1/authorize?${q}`;
+    },
+    async exchangeCode(code) {
+      fake.calls.push({ fn: 'exchangeCode', code });
+      return { id_token: `fake-id-token:${code}` };
+    },
+    async verifyIdToken(idToken, nonce) {
+      fake.calls.push({ fn: 'verifyIdToken', idToken, nonce });
+      if (nonce !== fake.lastNonce) throw new Error('nonce mismatch');
+      return { ...fake.profile };
+    },
+  };
+  return fake;
 }
+
+export async function loginAs(pool, { lineUserId = 'U-test', role = 'customer', displayName = 'Test' } = {}) {
+  const { rows } = await pool.query(
+    `insert into users (line_user_id, display_name, role, last_login_at) values ($1, $2, $3, now())
+     on conflict (line_user_id) do update set display_name = excluded.display_name, role = excluded.role
+     returning id::int as id`,
+    [lineUserId, displayName, role],
+  );
+  const userId = rows[0].id;
+  const token = await createSession(pool, userId, { ttlDays: 30 });
+  return { userId, cookie: `kan_session=${token}` };
+}
+
+// Filled in by a later task (Omise charges).
 
 export function fakeOmise() {
   return { calls: [] };
