@@ -270,3 +270,81 @@ export async function syncCharge(deps, charge) {
     await markPaidTx(c, p.order_id, charge.id);
   });
 }
+
+// ───────── admin ─────────
+
+const ADMIN_TRANSITIONS = {
+  paid: new Set(['packing', 'refunded']),
+  packing: new Set(['shipped', 'refunded']),
+  shipped: new Set(['delivered', 'refunded']),
+  delivered: new Set(['refunded']),
+};
+
+// Admin status change / note edit in one transaction. Lock order: payments → order → products (by id).
+export async function adminTransition(db, adminId, orderNo, { status, carrier, trackingNo, note } = {}) {
+  return inTx(db, async (c) => {
+    const { rows: [ref] } = await c.query('select id::int as id from orders where order_no = $1', [orderNo]);
+    if (!ref) throw new AppError(404, 'not_found', 'Order not found');
+    const orderId = ref.id;
+
+    // Refunds touch payments, which sit before the order in the lock order.
+    if (status === 'refunded') {
+      await c.query('select id from payments where order_id = $1 order by id for update', [orderId]);
+    }
+    const { rows: [o] } = await c.query(
+      'select status, stock_deducted, carrier, tracking_no from orders where id = $1 for update', [orderId],
+    );
+    const from = o.status;
+
+    if (status === undefined) {
+      await c.query(
+        'update orders set carrier = coalesce($2, carrier), tracking_no = coalesce($3, tracking_no) where id = $1',
+        [orderId, carrier ?? null, trackingNo ?? null],
+      );
+      await c.query(
+        `insert into order_status_history (order_id, from_status, to_status, changed_by, note) values ($1, $2, $2, $3, $4)`,
+        [orderId, from, adminId, note ?? null],
+      );
+      return orderView(c, orderId, { internal: true });
+    }
+
+    if (!ADMIN_TRANSITIONS[from]?.has(status)) {
+      throw new AppError(409, 'invalid_transition', `Cannot change order from ${from} to ${status}`);
+    }
+    const effCarrier = carrier ?? o.carrier;
+    const effTracking = trackingNo ?? o.tracking_no;
+    if (status === 'shipped' && (!effCarrier || !effTracking)) {
+      throw new AppError(422, 'tracking_required', 'carrier and tracking_no are required to ship');
+    }
+
+    const { rowCount } = await c.query(
+      `update orders set status = $3,
+              carrier = coalesce($4, carrier), tracking_no = coalesce($5, tracking_no),
+              shipped_at = case when $3 = 'shipped' then now() else shipped_at end,
+              delivered_at = case when $3 = 'delivered' then now() else delivered_at end
+        where id = $1 and status = $2`,
+      [orderId, from, status, carrier ?? null, trackingNo ?? null],
+    );
+    if (!rowCount) throw new AppError(409, 'invalid_transition', 'Order was changed concurrently');
+
+    if (status === 'refunded') {
+      if ((from === 'paid' || from === 'packing') && o.stock_deducted) {
+        const { rows: lines } = await c.query(
+          `select id::int as id, parent_item_id::int as parent_item_id, product_id::int as product_id, qty
+             from order_items where order_id = $1`,
+          [orderId],
+        );
+        for (const [productId, n] of [...bagCounts(lines)].sort((a, b) => a[0] - b[0])) {
+          await c.query('update products set stock_qty = stock_qty + $2 where id = $1', [productId, n]);
+        }
+        await c.query('update orders set stock_deducted = false where id = $1', [orderId]);
+      }
+      await c.query(`update payments set status = 'refunded' where order_id = $1 and status = 'succeeded'`, [orderId]);
+    }
+    await c.query(
+      `insert into order_status_history (order_id, from_status, to_status, changed_by, note) values ($1, $2, $3, $4, $5)`,
+      [orderId, from, status, adminId, note ?? null],
+    );
+    return orderView(c, orderId, { internal: true });
+  });
+}
