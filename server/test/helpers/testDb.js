@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import pg from 'pg';
 import { migrate } from '../../db/migrate.js';
 
-const ADMIN_URL = process.env.TEST_DATAADMIN_URL || 'postgres://kan:kan@localhost:5434/postgres';
+const ADMIN_URL = process.env.TEST_DATABASE_URL || 'postgres://kan:kan@localhost:5434/postgres';
 
 function urlFor(dbName) {
   const u = new URL(ADMIN_URL);
