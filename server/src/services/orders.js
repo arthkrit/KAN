@@ -1,0 +1,142 @@
+import { AppError } from '../http/errors.js';
+import { inTx } from '../db/tx.js';
+import { priceCart } from './pricing.js';
+
+const bangkokDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+// KAN-YYYYMMDD-NNNN, date in Asia/Bangkok. Must run inside the checkout transaction.
+export async function nextOrderNo(client, date) {
+  const day = bangkokDate.format(date); // YYYY-MM-DD
+  const { rows: [{ n }] } = await client.query(
+    `insert into order_counters (day, n) values ($1, 1)
+     on conflict (day) do update set n = order_counters.n + 1 returning n`,
+    [day],
+  );
+  return `KAN-${day.replaceAll('-', '')}-${String(n).padStart(4, '0')}`;
+}
+
+const ORDER_COLS = `id::int as id, order_no, status, subtotal_satang, discount_satang, shipping_satang, total_satang,
+  ship_name, ship_phone, ship_line1, ship_line2, ship_subdistrict, ship_district, ship_province, ship_postal_code,
+  customer_note, carrier, tracking_no, paid_at, shipped_at, delivered_at, cancelled_at, created_at, updated_at`;
+
+export async function orderView(db, orderId) {
+  const { rows: [order] } = await db.query(`select ${ORDER_COLS} from orders where id = $1`, [orderId]);
+  if (!order) return null;
+  const { rows: lines } = await db.query(
+    `select id::int as id, parent_item_id::int as parent_item_id, product_id::int as product_id,
+            bundle_id::int as bundle_id, name_snapshot, sku_snapshot, unit_price_satang, qty, line_total_satang
+       from order_items where order_id = $1 order by id`,
+    [orderId],
+  );
+  const picks = new Map();
+  for (const l of lines) {
+    if (l.parent_item_id == null) continue;
+    if (!picks.has(l.parent_item_id)) picks.set(l.parent_item_id, []);
+    picks.get(l.parent_item_id).push({ product_id: l.product_id, name: l.name_snapshot, qty: l.qty });
+  }
+  const items = lines.filter((l) => l.parent_item_id == null).map((l) => ({
+    id: l.id,
+    kind: l.bundle_id != null ? 'bundle' : 'product',
+    product_id: l.product_id,
+    bundle_id: l.bundle_id,
+    name: l.name_snapshot,
+    sku: l.sku_snapshot,
+    qty: l.qty,
+    unit_price_satang: l.unit_price_satang,
+    line_total_satang: l.line_total_satang,
+    ...(l.bundle_id != null ? { picks: picks.get(l.id) ?? [] } : {}),
+  }));
+  const { rows: payments } = await db.query(
+    `select id::int as id, method, status, amount_satang, created_at from payments where order_id = $1 order by id`,
+    [orderId],
+  );
+  const { rows: history } = await db.query(
+    `select id::int as id, from_status, to_status, note, created_at
+       from order_status_history where order_id = $1 order by created_at, id`,
+    [orderId],
+  );
+  return { ...order, items, payments, history };
+}
+
+export async function checkout(db, userId, { addressId, customerNote }, config, now = () => new Date()) {
+  return inTx(db, async (c) => {
+    // Same lock as cart writes: concurrent checkouts serialize, the second sees an empty cart.
+    await c.query('insert into carts (user_id) values ($1) on conflict (user_id) do nothing', [userId]);
+    const { rows: [cart] } = await c.query('select id from carts where user_id = $1 for update', [userId]);
+
+    const { rows: [addr] } = await c.query(
+      `select recipient_name, phone, line1, line2, subdistrict, district, province, postal_code
+         from addresses where id = $1 and user_id = $2`,
+      [addressId, userId],
+    );
+    if (!addr) throw new AppError(404, 'not_found', 'Address not found');
+
+    const priced = await priceCart(c, userId, config);
+    if (!priced.items.length) throw new AppError(422, 'cart_empty', 'Your cart is empty');
+    if (priced.warnings.some((w) => w.code === 'product_inactive')) {
+      throw new AppError(422, 'product_inactive', 'An item in your cart is no longer available');
+    }
+    const short = priced.warnings.find((w) => w.code === 'insufficient_stock');
+    if (short) throw new AppError(422, 'out_of_stock', short.message);
+
+    const { rows: refs } = await c.query(
+      `select ci.id::int as id, ci.product_id::int as product_id, ci.bundle_id::int as bundle_id, p.sku
+         from cart_items ci left join products p on p.id = ci.product_id where ci.cart_id = $1`,
+      [cart.id],
+    );
+    const ref = new Map(refs.map((r) => [r.id, r]));
+    const skuOf = new Map(refs.filter((r) => r.product_id != null).map((r) => [r.product_id, r.sku]));
+
+    const orderNo = await nextOrderNo(c, now());
+    const { rows: [order] } = await c.query(
+      `insert into orders (order_no, user_id, subtotal_satang, discount_satang, shipping_satang, total_satang,
+         ship_name, ship_phone, ship_line1, ship_line2, ship_subdistrict, ship_district, ship_province, ship_postal_code, customer_note)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) returning id`,
+      [orderNo, userId, priced.subtotal_satang, priced.discount_satang, priced.shipping_satang, priced.total_satang,
+        addr.recipient_name, addr.phone, addr.line1, addr.line2, addr.subdistrict, addr.district, addr.province, addr.postal_code,
+        customerNote ?? null],
+    );
+    for (const it of priced.items) {
+      const r = ref.get(it.id);
+      const { rows: [parent] } = await c.query(
+        `insert into order_items (order_id, product_id, bundle_id, name_snapshot, sku_snapshot, unit_price_satang, qty, line_total_satang)
+         values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
+        [order.id, r.product_id, r.bundle_id, it.name, r.sku ?? null, it.unit_price_satang, it.qty, it.line_total_satang],
+      );
+      for (const p of it.picks ?? []) {
+        await c.query(
+          `insert into order_items (order_id, parent_item_id, product_id, name_snapshot, sku_snapshot, unit_price_satang, qty, line_total_satang)
+           values ($1,$2,$3,$4,$5,0,$6,0)`,
+          [order.id, parent.id, p.product_id, p.name, skuOf.get(p.product_id) ?? null, p.qty],
+        );
+      }
+    }
+    await c.query(
+      `insert into order_status_history (order_id, from_status, to_status, changed_by) values ($1, null, 'pending_payment', $2)`,
+      [order.id, userId],
+    );
+    await c.query('delete from cart_items where cart_id = $1', [cart.id]);
+    return orderView(c, order.id);
+  });
+}
+
+export async function cancelOrder(db, userId, orderNo) {
+  return inTx(db, async (c) => {
+    const { rows } = await c.query(
+      `update orders set status = 'cancelled', cancelled_at = now()
+        where order_no = $1 and user_id = $2 and status = 'pending_payment' returning id`,
+      [orderNo, userId],
+    );
+    if (!rows.length) {
+      const { rowCount } = await c.query('select 1 from orders where order_no = $1 and user_id = $2', [orderNo, userId]);
+      if (!rowCount) throw new AppError(404, 'not_found', 'Order not found');
+      throw new AppError(409, 'order_not_payable', 'Only unpaid orders can be cancelled');
+    }
+    await c.query(
+      `insert into order_status_history (order_id, from_status, to_status, changed_by, note)
+       values ($1, 'pending_payment', 'cancelled', $2, 'cancelled by customer')`,
+      [rows[0].id, userId],
+    );
+    return orderView(c, rows[0].id);
+  });
+}
