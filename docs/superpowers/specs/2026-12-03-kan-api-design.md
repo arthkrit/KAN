@@ -113,7 +113,7 @@ Priced view: `{ items: [{ id, kind: 'product'|'bundle', name, qty, unit_price_sa
 |---|---|---|
 | POST | `/checkout` | `{ address_id, customer_note? }`. One transaction: lock the user's cart (`select … for update`), re-price, 422 if empty / inactive / bag count > `stock_qty` (soft check, stock not reserved), generate `order_no`, insert `orders` (`ship_*` copied from the address), `order_items` (bundle line priced, children at 0), `order_status_history` (`null → pending_payment`), empty the cart. Returns the order. |
 | GET | `/orders` | Newest first, summary fields |
-| GET | `/orders/:order_no` | Full order with items, payments (`method, status, created_at`) and history. Another user's order → 404. |
+| GET | `/orders/:order_no` | Full order with items, payments (`method, status, created_at`) and history. The customer view shows history as status changes only (`from_status, to_status, created_at`) — notes and `changed_by` are internal and appear only in the admin view. Another user's order → 404. |
 | POST | `/orders/:order_no/pay` | See Payments. |
 | POST | `/orders/:order_no/cancel` | Only from `pending_payment` (conditional update) → `cancelled`; else 409 `order_not_payable`. |
 
@@ -132,7 +132,9 @@ Priced view: `{ items: [{ id, kind: 'product'|'bundle', name, qty, unit_price_sa
 
 `GET /payments/omise/return?order_no=` — re-fetch the order's latest Omise charge (`GET /charges/:id`), apply **syncCharge**, 302 to `${APP_ORIGIN}/orders/${order_no}`.
 
-`POST /webhooks/omise` — no auth, no Origin check. Body is an Omise event; for `charge.complete` / `charge.update` / `charge.expire`, take `data.id`, **re-fetch the charge from Omise** (never trust the body), apply **syncCharge**. Unknown event keys and unknown charge ids → 200 (logged, ignored). Omise errors → 500 so Omise retries.
+`POST /webhooks/omise` — no auth, no Origin check. Body is an Omise event; for `charge.complete` / `charge.update` / `charge.expire`, take `data.id`, **re-fetch the charge from Omise** (never trust the body), apply **syncCharge**. Unknown event keys → 200 (logged, ignored). A charge id with no `payments` row is still fetched from Omise: if its `metadata.order_no` names one of our orders, insert the missing `payments` row (orphan recovery, e.g. the API crashed or timed out after Omise created the charge) and apply syncCharge; otherwise log at warn and return 200. Omise errors → 500 so Omise retries.
+
+Lock order everywhere: `payments` row before `orders` row before `products` rows (sorted by id). Omise HTTP calls use a 20 s timeout.
 
 **syncCharge(charge)** — find `payments` by `('omise', charge.id)`; map Omise `successful → succeeded`, `failed → failed`, `expired → expired`, `pending → pending`; update the payment row (`status`, `raw_payload`, `paid_at`) only if it changed; if it became `succeeded`, check `charge.amount = payments.amount_satang = orders.total_satang` and `charge.currency = 'thb'` (mismatch → history note `amount mismatch`, do not mark paid) and then call **markPaid**.
 
