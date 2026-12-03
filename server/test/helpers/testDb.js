@@ -19,14 +19,15 @@ export async function withTestDb(fn, { migrations = true, seed = false } = {}) {
   let failure;
   try {
     await admin.query(`create database ${name}`);
-    client = new pg.Client({ connectionString: urlFor(name) });
+    const url = urlFor(name);
+    client = new pg.Client({ connectionString: url });
     await client.connect();
     if (migrations) await migrate(client);
     if (seed) {
       const { seed: runSeed } = await import('../../db/seed.js');
       await runSeed(client);
     }
-    await fn(client);
+    await fn(client, { url });
   } catch (err) {
     failed = true;
     failure = err;
