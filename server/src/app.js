@@ -1,0 +1,24 @@
+import Fastify from 'fastify';
+import cookie from '@fastify/cookie';
+import cors from '@fastify/cors';
+import { errorHandler, notFoundHandler } from './http/errors.js';
+import { originHook } from './http/auth.js';
+import publicRoutes from './routes/public.js';
+
+// Later tasks append their route plugins here.
+const routePlugins = [publicRoutes];
+
+export async function buildApp({ config, db, line, omise, now = () => new Date(), logger = false }) {
+  const app = Fastify({ logger });
+  app.decorate('deps', { config, db, line, omise, now });
+
+  await app.register(cookie, { secret: config.lineChannelSecret });
+  await app.register(cors, { origin: config.appOrigin, credentials: true });
+  app.addHook('onRequest', originHook(config));
+  app.setErrorHandler(errorHandler);
+  app.setNotFoundHandler(notFoundHandler);
+
+  for (const plugin of routePlugins) await app.register(plugin);
+  await app.ready();
+  return app;
+}
