@@ -154,3 +154,36 @@ test("another user's order → 404", async () => {
     assert.equal(omise.calls.length, 0);
   });
 });
+
+test('promptpay expires_at is the earlier of Omise expiry and the order deadline', async () => {
+  await withApi(async ({ app, pool, config }) => {
+    const { cookie, orderNo, orderId } = await placeOrder(app, pool);
+    const { rows: [o] } = await pool.query('select created_at from orders where id = $1', [orderId]);
+    const res = await pay(app, cookie, orderNo, { method: 'promptpay' });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.json().expires_at, new Date(o.created_at.getTime() + config.orderPaymentTtlMin * 60000).toISOString());
+  });
+});
+
+test('pay with under 2 minutes to the deadline → 409 payment_window_closing, no Omise call, no payment', async () => {
+  let offsetMs = 0;
+  await withApi(async ({ app, pool, omise, config }) => {
+    const { cookie, orderNo } = await placeOrder(app, pool);
+    offsetMs = (config.orderPaymentTtlMin - 1) * 60000;
+    const res = await pay(app, cookie, orderNo, { method: 'promptpay' });
+    assert.equal(res.statusCode, 409);
+    assert.equal(res.json().error.code, 'payment_window_closing');
+    assert.equal(omise.calls.length, 0);
+    assert.equal((await pool.query('select count(*)::int n from payments')).rows[0].n, 0);
+  }, { now: () => new Date(Date.now() + offsetMs) });
+});
+
+test('pay with 3 minutes to the deadline still succeeds', async () => {
+  let offsetMs = 0;
+  await withApi(async ({ app, pool, config }) => {
+    const { cookie, orderNo } = await placeOrder(app, pool);
+    offsetMs = (config.orderPaymentTtlMin - 3) * 60000;
+    const res = await pay(app, cookie, orderNo, { method: 'promptpay' });
+    assert.equal(res.statusCode, 200, res.body);
+  }, { now: () => new Date(Date.now() + offsetMs) });
+});

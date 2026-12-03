@@ -4,6 +4,8 @@ import { syncCharge } from './orders.js';
 
 // Advisory-lock class for "creating a payment for order N" (the second key is the order id).
 const PAY_LOCK = 8001;
+// Refuse to start a payment when less than this remains before the order's deadline.
+const MIN_PAYMENT_WINDOW_MS = 2 * 60000;
 
 // Insert the payments row for an Omise charge unless it already exists (the webhook's orphan
 // recovery may have inserted it first). Returns the payment id.
@@ -27,7 +29,7 @@ export async function insertPayment(db, { orderId, charge, method, amount }) {
 // Omise call (lock order: payments → orders → products, see services/orders.js).
 export async function startPayment(deps, userId, orderNo, { method, token }) {
   const { db, omise, config, now } = deps;
-  const { paymentId, charge } = await inTx(db, async (c) => {
+  const { paymentId, charge, deadline } = await inTx(db, async (c) => {
     const { rows: [ref] } = await c.query(
       'select id::int as id from orders where order_no = $1 and user_id = $2', [orderNo, userId]);
     if (!ref) throw new AppError(404, 'not_found', 'Order not found');
@@ -39,6 +41,9 @@ export async function startPayment(deps, userId, orderNo, { method, token }) {
     if (order.status !== 'pending_payment' || now().getTime() >= deadline) {
       throw new AppError(409, 'order_not_payable', 'This order can no longer be paid');
     }
+    if (deadline - now().getTime() < MIN_PAYMENT_WINDOW_MS) {
+      throw new AppError(409, 'payment_window_closing', 'Too close to the payment deadline to start a payment; please place a new order');
+    }
 
     if (method === 'promptpay') {
       const { rows: [existing] } = await c.query(
@@ -47,7 +52,7 @@ export async function startPayment(deps, userId, orderNo, { method, token }) {
           order by id desc limit 1`,
         [order.id],
       );
-      if (existing) return { paymentId: existing.id, charge: existing.raw_payload };
+      if (existing) return { paymentId: existing.id, charge: existing.raw_payload, deadline };
     }
 
     const created = method === 'promptpay'
@@ -59,7 +64,7 @@ export async function startPayment(deps, userId, orderNo, { method, token }) {
         returnUri: `${config.apiBaseUrl}/payments/omise/return?order_no=${encodeURIComponent(orderNo)}`,
       });
     const id = await insertPayment(c, { orderId: order.id, charge: created, method, amount: order.total_satang });
-    return { paymentId: id, charge: created };
+    return { paymentId: id, charge: created, deadline };
   });
 
   // Card: a charge without 3-D Secure is already final; record it (and mark paid) now.
@@ -78,7 +83,8 @@ export async function startPayment(deps, userId, orderNo, { method, token }) {
     return {
       ...base,
       qr_image_url: charge.source?.scannable_code?.image?.download_uri ?? null,
-      expires_at: charge.expires_at ?? null,
+      // The QR is only worth paying until the order is cancelled, so report the earlier deadline.
+      expires_at: new Date(Math.min(deadline, charge.expires_at ? Date.parse(charge.expires_at) : Infinity)).toISOString(),
     };
   }
   if (state.status === 'failed') return { ...base, failure_message: charge.failure_message ?? null };

@@ -143,7 +143,8 @@ test('refund of a bundle order restores child product stock', async () => {
     const L = (await pool.query(`select id::int as id from products where sku = 'KAN-LR-250'`)).rows[0].id;
     await req(app, u.cookie, 'POST', '/cart/items', { bundle_slug: '3-pack', picks: [L, L, L], qty: 2 });
     const order = (await req(app, u.cookie, 'POST', '/checkout', { address_id: ad.id })).json();
-    await markPaid({ db: pool }, order.id, 'chrg_b');
+    const orderId = (await pool.query('select id::int as id from orders where order_no = $1', [order.order_no])).rows[0].id;
+    await markPaid({ db: pool }, orderId, 'chrg_b');
     assert.equal(await stockOf(pool, L), 44);
     const res = await patch(app, a, order.order_no, { status: 'refunded' });
     assert.equal(res.statusCode, 200, res.body);

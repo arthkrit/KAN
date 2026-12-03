@@ -126,7 +126,8 @@ export async function placeOrder(app, pool, { stock = 50, qty = 2, lineUserId = 
   res = await app.inject({ method: 'POST', url: '/checkout', headers, payload: { address_id: addressId } });
   if (res.statusCode !== 201) throw new Error(`checkout: ${res.body}`);
   const order = res.json();
-  return { userId, cookie, productId, orderId: order.id, orderNo: order.order_no, total: order.total_satang };
+  const orderId = (await pool.query('select id::int as id from orders where order_no = $1', [order.order_no])).rows[0].id;
+  return { userId, cookie, productId, orderId, orderNo: order.order_no, total: order.total_satang };
 }
 
 export async function withApi(fn, { seed = true, config: overrides, line, omise, now, plugins } = {}) {

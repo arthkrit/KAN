@@ -121,3 +121,13 @@ test('Thai fields round-trip', async () => {
     assert.equal(got.id, created.id);
   });
 });
+
+test('huge address id → 400, not 500', async () => {
+  await withApi(async ({ app, pool }) => {
+    const { cookie } = await loginAs(pool);
+    const big = '99999999999999';
+    const h = { cookie, origin: ORIGIN };
+    assert.equal((await app.inject({ method: 'PATCH', url: `/me/addresses/${big}`, headers: h, payload: { line1: 'x' } })).statusCode, 400);
+    assert.equal((await app.inject({ method: 'DELETE', url: `/me/addresses/${big}`, headers: h })).statusCode, 400);
+  });
+});

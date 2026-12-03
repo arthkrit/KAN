@@ -72,3 +72,32 @@ test('cancel paid order → 409 order_not_payable', async () => {
     assert.equal(res.json().error.code, 'order_not_payable');
   });
 });
+
+test('customer order responses never expose orders.id', async () => {
+  await withApi(async ({ app, pool }) => {
+    const user = await loginAs(pool);
+    const placed = await place(app, pool, user);
+    assert.equal('id' in placed, false);
+    assert.equal(typeof placed.order_no, 'string');
+    const list = (await req(app, user.cookie, 'GET', '/orders')).json();
+    assert.equal(list.length, 1);
+    assert.equal('id' in list[0], false);
+    const detail = (await req(app, user.cookie, 'GET', `/orders/${placed.order_no}`)).json();
+    assert.equal('id' in detail, false);
+    const cancelled = (await req(app, user.cookie, 'POST', `/orders/${placed.order_no}/cancel`)).json();
+    assert.equal('id' in cancelled, false);
+  });
+});
+
+test('customer cancel marks pending payments of the order expired', async () => {
+  await withApi(async ({ app, pool }) => {
+    const user = await loginAs(pool);
+    const order = await place(app, pool, user);
+    const pay = await req(app, user.cookie, 'POST', `/orders/${order.order_no}/pay`, { method: 'promptpay' });
+    assert.equal(pay.statusCode, 200, pay.body);
+    assert.equal((await pool.query('select status from payments')).rows[0].status, 'pending');
+    const res = await req(app, user.cookie, 'POST', `/orders/${order.order_no}/cancel`);
+    assert.equal(res.statusCode, 200, res.body);
+    assert.deepEqual((await pool.query('select status from payments')).rows, [{ status: 'expired' }]);
+  });
+});

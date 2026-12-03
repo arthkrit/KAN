@@ -39,7 +39,7 @@ const addressSchema = {
 const idParams = {
   type: 'object',
   required: ['id'],
-  properties: { id: { type: 'integer', minimum: 1 } },
+  properties: { id: { type: 'integer', minimum: 1, maximum: 2147483647 } },
 };
 
 export default async function addressRoutes(app) {

@@ -60,7 +60,7 @@ The server refuses to start if a required variable is missing.
 
 ## Cross-cutting rules
 
-- **Errors:** JSON `{ "error": { "code": "<snake_case>", "message": "<human text>" } }`. Status codes: 400 validation (`invalid_request`), 401 `unauthenticated`, 403 `forbidden`, 404 `not_found`, 409 state conflict (`order_not_payable`, `invalid_transition`), 422 business rule (`bundle_incomplete`, `bundle_option_not_allowed`, `out_of_stock`, `cart_empty`, `product_inactive`).
+- **Errors:** JSON `{ "error": { "code": "<snake_case>", "message": "<human text>" } }`. Status codes: 400 validation (`invalid_request`), 401 `unauthenticated`, 403 `forbidden`, 404 `not_found`, 409 state conflict (`order_not_payable`, `payment_window_closing`, `invalid_transition`), 422 business rule (`bundle_incomplete`, `bundle_option_not_allowed`, `out_of_stock`, `cart_empty`, `product_inactive`).
 - **Money** in every request/response: integer satang, field names end in `_satang`.
 - **Auth:** HTTP-only cookie `kan_session` (raw random 32-byte token, base64url); DB stores `sha256(token)` in `sessions.token_hash`. Cookie: `HttpOnly; SameSite=Lax; Path=/; Secure` when `COOKIE_SECURE`. A request is authenticated if the hash exists, `expires_at > now()` and `revoked_at is null`.
 - **CSRF:** cookies are `SameSite=Lax`; additionally every non-GET request except `/webhooks/*` must carry an `Origin` header equal to `APP_ORIGIN` (else 403 `forbidden`).
@@ -115,7 +115,7 @@ Priced view: `{ items: [{ id, kind: 'product'|'bundle', name, qty, unit_price_sa
 | GET | `/orders` | Newest first, summary fields |
 | GET | `/orders/:order_no` | Full order with items, payments (`method, status, created_at`) and history. The customer view shows history as status changes only (`from_status, to_status, created_at`) — notes and `changed_by` are internal and appear only in the admin view. Another user's order → 404. |
 | POST | `/orders/:order_no/pay` | See Payments. |
-| POST | `/orders/:order_no/cancel` | Only from `pending_payment` (conditional update) → `cancelled`; else 409 `order_not_payable`. |
+| POST | `/orders/:order_no/cancel` | Only from `pending_payment` (conditional update) → `cancelled`; else 409 `order_not_payable`. In the same transaction the order's still-`pending` payments are marked `expired` (the Omise charge itself is not expired; known gap). Customer responses expose `order_no`, never the internal `orders.id`. |
 
 `order_no` = `KAN-YYYYMMDD-NNNN` with the date in `Asia/Bangkok`; NNNN from a per-day counter (see migration 005), incremented with `insert … on conflict (day) do update set n = order_counters.n + 1 returning n`.
 
@@ -125,9 +125,9 @@ Priced view: `{ items: [{ id, kind: 'product'|'bundle', name, qty, unit_price_sa
 - `orders.stock_deducted boolean not null default false` — set true only when markPaid took stock for every item.
 
 ### Payments (Omise)
-`POST /orders/:order_no/pay` — order must be `pending_payment` and not past `created_at + ORDER_PAYMENT_TTL_MIN` (else 409). Re-use rule: if a `pending` PromptPay payment exists and PromptPay is requested again, return it (QR from its `raw_payload`) instead of creating a new charge. A card request always creates a new charge (tokens are single-use). Switching method is allowed; if two charges both succeed, the second is handled by markPaid's duplicate rule below. The latest charge's `authorize_uri` stays available in `raw_payload`.
+`POST /orders/:order_no/pay` — order must be `pending_payment` and not past `created_at + ORDER_PAYMENT_TTL_MIN` (else 409 `order_not_payable`; with fewer than 2 minutes left, 409 `payment_window_closing` and no charge is created). Re-use rule: if a `pending` PromptPay payment exists and PromptPay is requested again, return it (QR from its `raw_payload`) instead of creating a new charge. A card request always creates a new charge (tokens are single-use). Switching method is allowed; if two charges both succeed, the second is handled by markPaid's duplicate rule below. The latest charge's `authorize_uri` stays available in `raw_payload`.
 
-- `{ "method": "promptpay" }` → `POST https://api.omise.co/charges` (Basic auth, secret key) with `amount = total_satang`, `currency = thb`, `source[type] = promptpay`, `metadata[order_no]`. Insert `payments(provider='omise', provider_ref=charge.id, amount_satang, status='pending', raw_payload)`. Respond `{ payment_id, method, status, qr_image_url: charge.source.scannable_code.image.download_uri, expires_at }`.
+- `{ "method": "promptpay" }` → `POST https://api.omise.co/charges` (Basic auth, secret key) with `amount = total_satang`, `currency = thb`, `source[type] = promptpay`, `metadata[order_no]`. Insert `payments(provider='omise', provider_ref=charge.id, amount_satang, status='pending', raw_payload)`. Respond `{ payment_id, method, status, qr_image_url: charge.source.scannable_code.image.download_uri, expires_at }`, where `expires_at` is the earlier of Omise's charge expiry and the order deadline (`created_at + ORDER_PAYMENT_TTL_MIN`).
 - `{ "method": "card", "token": "tokn_…" }` → create charge with `card = token`, `return_uri = ${API_BASE_URL}/payments/omise/return?order_no=…`, `metadata[order_no]`. Insert `payments` as above. If the charge needs 3-D Secure respond `{ status: 'pending', authorize_uri }` (frontend redirects there); if it already succeeded, run **markPaid** and respond `{ status: 'succeeded' }`; if failed, set payment `failed` and respond `{ status: 'failed', failure_message }` (order stays payable).
 
 `GET /payments/omise/return?order_no=` — re-fetch the order's latest Omise charge (`GET /charges/:id`), apply **syncCharge**, 302 to `${APP_ORIGIN}/orders/${order_no}`.

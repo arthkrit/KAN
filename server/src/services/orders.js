@@ -126,15 +126,19 @@ export async function checkout(db, userId, { addressId, customerNote }, config, 
 
 export async function cancelOrder(db, userId, orderNo) {
   return inTx(db, async (c) => {
+    const { rows: [ref] } = await c.query('select id from orders where order_no = $1 and user_id = $2', [orderNo, userId]);
+    if (!ref) throw new AppError(404, 'not_found', 'Order not found');
+    // Lock order: payments (by id) before the order row.
+    const { rows: pending } = await c.query(
+      "select id from payments where order_id = $1 and status = 'pending' order by id for update", [ref.id]);
     const { rows } = await c.query(
       `update orders set status = 'cancelled', cancelled_at = now()
-        where order_no = $1 and user_id = $2 and status = 'pending_payment' returning id`,
-      [orderNo, userId],
+        where id = $1 and status = 'pending_payment' returning id`,
+      [ref.id],
     );
-    if (!rows.length) {
-      const { rowCount } = await c.query('select 1 from orders where order_no = $1 and user_id = $2', [orderNo, userId]);
-      if (!rowCount) throw new AppError(404, 'not_found', 'Order not found');
-      throw new AppError(409, 'order_not_payable', 'Only unpaid orders can be cancelled');
+    if (!rows.length) throw new AppError(409, 'order_not_payable', 'Only unpaid orders can be cancelled');
+    if (pending.length) {
+      await c.query("update payments set status = 'expired' where id = any($1::bigint[])", [pending.map((p) => p.id)]);
     }
     await c.query(
       `insert into order_status_history (order_id, from_status, to_status, changed_by, note)

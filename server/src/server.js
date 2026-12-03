@@ -11,6 +11,8 @@ const config = loadConfig(process.env);
 const pool = new pg.Pool({ connectionString: config.databaseUrl });
 const omise = createOmiseClient(config);
 const app = await buildApp({ config, db: pool, line: createLineClient(config), omise, logger: true });
+// An idle client losing its connection emits 'error' on the pool; without a listener Node would exit.
+pool.on('error', (err) => app.log.error({ err }, 'idle pg client error'));
 
 let running = false;
 const timer = setInterval(async () => {
