@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: kan
       POSTGRES_DB: kan
     ports:
-      - "${KAN_DB_PORT:-5433}:5432"
+      - "${KAN_DB_PORT:-5434}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U kan -d kan"]
       interval: 2s

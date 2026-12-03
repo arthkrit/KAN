@@ -2,17 +2,17 @@ import crypto from 'node:crypto';
 import pg from 'pg';
 import { migrate } from '../../db/migrate.js';
 
-const BASE_URL = process.env.DATABASE_URL || 'postgres://kan:kan@localhost:5433/kan';
+const ADMIN_URL = process.env.TEST_DATAADMIN_URL || 'postgres://kan:kan@localhost:5434/postgres';
 
 function urlFor(dbName) {
-  const u = new URL(BASE_URL);
+  const u = new URL(ADMIN_URL);
   u.pathname = `/${dbName}`;
   return u.toString();
 }
 
 export async function withTestDb(fn, { migrations = true, seed = false } = {}) {
   const name = `kan_test_${crypto.randomBytes(6).toString('hex')}`;
-  const admin = new pg.Client({ connectionString: BASE_URL });
+  const admin = new pg.Client({ connectionString: ADMIN_URL });
   await admin.connect();
   let client;
   try {
