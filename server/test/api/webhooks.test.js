@@ -191,11 +191,14 @@ test('unknown event key → 200', async () => {
 test('unknown charge id → 200', async () => {
   await withApi(async ({ app, pool, omise }) => {
     await placeOrder(app, pool);
-    const stray = await omise.createPromptPayCharge({ amount: 100, orderNo: 'X' }); // exists at Omise, not in our DB
+    // Exists at Omise but names no order of ours.
+    const stray = await omise.createPromptPayCharge({ amount: 100, orderNo: 'KAN-20000101-0001' });
     omise.setStatus(stray.id, 'successful');
     assert.equal((await hook(app, stray.id)).statusCode, 200);
+    // Unknown at Omise too (404).
     assert.equal((await hook(app, 'chrg_nope')).statusCode, 200);
     assert.equal((await pool.query("select count(*)::int n from orders where status <> 'pending_payment'")).rows[0].n, 0);
+    assert.equal((await pool.query('select count(*)::int n from payments')).rows[0].n, 0);
     // Malformed bodies are ignored too.
     const bad = await app.inject({ method: 'POST', url: '/webhooks/omise', payload: { key: 'charge.complete' } });
     assert.equal(bad.statusCode, 200);
@@ -252,5 +255,93 @@ test('webhook needs no Origin', async () => {
     });
     assert.equal(res.statusCode, 200, res.body);
     assert.equal((await orderRow(pool, orderId)).status, 'paid');
+  });
+});
+
+test('orphan charge: Omise has a successful charge whose payments row is missing → webhook marks the order paid', async () => {
+  await withApi(async ({ app, pool, omise }) => {
+    const { orderId, orderNo, total, productId } = await placeOrder(app, pool, { qty: 2 });
+    // The API created the charge, then died before inserting the payments row.
+    const charge = await omise.createPromptPayCharge({ amount: total, orderNo });
+    omise.setStatus(charge.id, 'successful');
+    // Two deliveries at once: the recovery insert must be race-safe.
+    const rs = await Promise.all([hook(app, charge.id), hook(app, charge.id)]);
+    assert.deepEqual(rs.map((r) => r.statusCode), [200, 200]);
+    const { rows } = await pool.query(
+      'select order_id::int as order_id, provider, provider_ref, method, amount_satang, status from payments');
+    assert.deepEqual(rows, [{ order_id: orderId, provider: 'omise', provider_ref: charge.id, method: 'promptpay', amount_satang: total, status: 'succeeded' }]);
+    assert.deepEqual(await orderRow(pool, orderId), { status: 'paid', stock_deducted: true });
+    assert.equal(await stockOf(pool, productId), 48);
+    assert.equal((await paidRows(pool, orderId)).length, 1);
+  });
+});
+
+test('a local payment never moves back to pending; expired → succeeded (late payment) still applies', async () => {
+  await withApi(async ({ app, pool, omise }) => {
+    const { orderId, chargeId } = await promptpayOrder(app, pool);
+    const status = async () => (await pool.query('select status from payments')).rows[0].status;
+    await pool.query("update payments set status = 'expired'");
+    assert.equal((await hook(app, chargeId, 'charge.update')).statusCode, 200); // Omise still says pending
+    assert.equal(await status(), 'expired');
+    await pool.query("update payments set status = 'failed'");
+    omise.setStatus(chargeId, 'pending');
+    await hook(app, chargeId, 'charge.update');
+    assert.equal(await status(), 'failed');
+    omise.setStatus(chargeId, 'successful');
+    await hook(app, chargeId); // failed is final
+    assert.equal(await status(), 'failed');
+    assert.equal((await orderRow(pool, orderId)).status, 'pending_payment');
+    await pool.query("update payments set status = 'expired'");
+    await hook(app, chargeId);
+    assert.equal(await status(), 'succeeded');
+    assert.equal((await orderRow(pool, orderId)).status, 'paid');
+  });
+});
+
+test('two different charges of one order succeed and their webhooks fire together → one paid, one duplicate note, stock once', async () => {
+  await withApi(async ({ app, pool, omise }) => {
+    const { orderId, orderNo, cookie, chargeId, productId } = await promptpayOrder(app, pool, { qty: 2 });
+    await pay(app, cookie, orderNo, { method: 'card', token: 'tokn_test_3ds' });
+    omise.setStatus(chargeId, 'successful');
+    omise.setStatus('chrg_test_2', 'successful');
+    const rs = await Promise.all([hook(app, chargeId), hook(app, 'chrg_test_2')]);
+    assert.deepEqual(rs.map((r) => r.statusCode), [200, 200]);
+    assert.equal((await paidRows(pool, orderId)).length, 1);
+    const notes = (await history(pool, orderId)).map((h) => h.note ?? '');
+    assert.equal(notes.filter((n) => n.startsWith('duplicate payment')).length, 1);
+    assert.equal(await stockOf(pool, productId), 48);
+  });
+});
+
+test('return URL still redirects when Omise fails, and ignores a charge with a different id', async () => {
+  await withApi(async ({ app, pool, omise, config }) => {
+    const { orderId, orderNo, chargeId } = await promptpayOrder(app, pool);
+    omise.setStatus(chargeId, 'successful');
+    const url = `/payments/omise/return?order_no=${orderNo}`;
+    const real = omise.getCharge;
+    omise.getCharge = async () => { throw new Error('Omise request failed: 503'); };
+    let res = await app.inject({ method: 'GET', url });
+    assert.equal(res.statusCode, 302);
+    assert.equal(res.headers.location, `${config.appOrigin}/orders/${orderNo}`);
+    omise.getCharge = async (id) => ({ ...(await real(id)), id: 'chrg_other' });
+    res = await app.inject({ method: 'GET', url });
+    assert.equal(res.statusCode, 302);
+    assert.equal((await orderRow(pool, orderId)).status, 'pending_payment');
+    assert.equal((await pool.query('select status from payments')).rows[0].status, 'pending');
+  });
+});
+
+test('customer GET /orders/:order_no shows history without notes', async () => {
+  await withApi(async ({ app, pool, omise }) => {
+    const { orderId, orderNo, cookie, chargeId } = await promptpayOrder(app, pool);
+    omise.setStatus(chargeId, 'successful', { amount: 1 }); // writes an 'amount mismatch' note
+    await hook(app, chargeId);
+    assert.ok((await history(pool, orderId)).some((h) => h.note));
+    const res = await app.inject({ method: 'GET', url: `/orders/${orderNo}`, headers: { cookie } });
+    assert.equal(res.statusCode, 200);
+    for (const h of res.json().history) {
+      assert.deepEqual(Object.keys(h).sort(), ['created_at', 'from_status', 'to_status']);
+    }
+    assert.equal(res.json().history.length, 2);
   });
 });

@@ -104,7 +104,7 @@ export function fakeOmise() {
     async getCharge(id) {
       fake.calls.push({ fn: 'getCharge', id });
       const charge = charges.get(id);
-      if (!charge) throw new Error(`Omise request failed: 404 (${id})`);
+      if (!charge) throw Object.assign(new Error(`Omise request failed: 404 (${id})`), { status: 404 });
       return copy(charge);
     },
   };

@@ -87,3 +87,25 @@ test('non-2xx throws', async () => {
     await s.close();
   }
 });
+
+test('timeout throws', async () => {
+  const server = http.createServer(() => {}); // never answers
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const omise = createOmiseClient(testConfig(), fetch, { apiBase: `http://127.0.0.1:${server.address().port}`, timeoutMs: 100 });
+    await assert.rejects(() => omise.getCharge('chrg_slow'), (err) => err.name === 'TimeoutError' || err.name === 'AbortError');
+  } finally {
+    server.closeAllConnections();
+    await new Promise((r) => server.close(r));
+  }
+});
+
+test('non-2xx error carries the HTTP status', async () => {
+  const s = await stub(() => ({ status: 404, json: { object: 'error' } }));
+  try {
+    const omise = createOmiseClient(testConfig(), fetch, { apiBase: s.base });
+    await assert.rejects(() => omise.getCharge('chrg_x'), (err) => err.status === 404);
+  } finally {
+    await s.close();
+  }
+});

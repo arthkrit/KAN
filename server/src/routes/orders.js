@@ -71,11 +71,10 @@ const orderSchema = {
       type: 'array',
       items: {
         type: 'object',
+        // Customer view: status changes only (notes and changed_by are internal).
         properties: {
-          id: { type: 'integer' },
           from_status: nullableStr,
           to_status: { type: 'string' },
-          note: nullableStr,
           created_at: { type: 'string' },
         },
       },

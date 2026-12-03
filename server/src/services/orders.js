@@ -19,7 +19,8 @@ const ORDER_COLS = `id::int as id, order_no, status, subtotal_satang, discount_s
   ship_name, ship_phone, ship_line1, ship_line2, ship_subdistrict, ship_district, ship_province, ship_postal_code,
   customer_note, carrier, tracking_no, paid_at, shipped_at, delivered_at, cancelled_at, created_at, updated_at`;
 
-export async function orderView(db, orderId) {
+// Customer view by default: history is status changes only. `internal: true` (admin) adds notes and changed_by.
+export async function orderView(db, orderId, { internal = false } = {}) {
   const { rows: [order] } = await db.query(`select ${ORDER_COLS} from orders where id = $1`, [orderId]);
   if (!order) return null;
   const { rows: lines } = await db.query(
@@ -51,8 +52,11 @@ export async function orderView(db, orderId) {
     [orderId],
   );
   const { rows: history } = await db.query(
-    `select id::int as id, from_status, to_status, note, created_at
-       from order_status_history where order_id = $1 order by created_at, id`,
+    internal
+      ? `select id::int as id, from_status, to_status, note, changed_by::int as changed_by, created_at
+           from order_status_history where order_id = $1 order by created_at, id`
+      : `select from_status, to_status, created_at
+           from order_status_history where order_id = $1 order by created_at, id`,
     [orderId],
   );
   return { ...order, items, payments, history };
@@ -142,10 +146,18 @@ export async function cancelOrder(db, userId, orderNo) {
 }
 
 // ───────── payments → order ─────────
+//
+// LOCK ORDER (everywhere, to avoid deadlocks): payments row → orders row → products rows (by id).
+// syncCharge locks the payments row, then markPaid updates the orders row, then products.
+// startPayment takes only a per-order advisory lock (no row locks) before inserting a payment.
 
 const OMISE_STATUS = { successful: 'succeeded', failed: 'failed', expired: 'expired', pending: 'pending' };
-// Local payment states that a later Omise report must not overwrite.
-const FINAL_PAYMENT_STATUS = new Set(['succeeded', 'refunded']);
+// Forward-only payment transitions. expired → succeeded is a late payment (handled by markPaid's
+// after-cancellation rule); nothing ever moves back to pending, and succeeded/failed/refunded are final.
+const NEXT_STATUS = {
+  pending: new Set(['succeeded', 'failed', 'expired']),
+  expired: new Set(['succeeded']),
+};
 
 async function addNote(c, orderId, status, note) {
   await c.query(
@@ -238,7 +250,7 @@ export async function syncCharge(deps, charge) {
          from payments where provider = 'omise' and provider_ref = $1 for update`,
       [charge.id],
     );
-    if (!p || p.status === status || FINAL_PAYMENT_STATUS.has(p.status)) return;
+    if (!p || !NEXT_STATUS[p.status]?.has(status)) return;
     await c.query(
       `update payments set status = $2, raw_payload = $3,
               paid_at = case when $2 = 'succeeded' then now() else paid_at end

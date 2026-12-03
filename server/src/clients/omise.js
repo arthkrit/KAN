@@ -1,17 +1,25 @@
 // Minimal Omise Charges API client (no SDK). Every method resolves to the Omise charge JSON.
-export function createOmiseClient(config, fetchImpl = fetch, { apiBase = 'https://api.omise.co' } = {}) {
+// Non-2xx and timeouts throw; a non-2xx error carries `.status` (e.g. 404 for an unknown charge).
+export function createOmiseClient(
+  config,
+  fetchImpl = fetch,
+  { apiBase = 'https://api.omise.co', timeoutMs = 20000 } = {},
+) {
   const authorization = `Basic ${Buffer.from(`${config.omiseSecretKey}:`).toString('base64')}`;
 
   async function request(method, path, form) {
     const res = await fetchImpl(`${apiBase}${path}`, {
       method,
+      signal: AbortSignal.timeout(timeoutMs),
       headers: {
         authorization,
         ...(form ? { 'content-type': 'application/x-www-form-urlencoded' } : {}),
       },
       ...(form ? { body: new URLSearchParams(form).toString() } : {}),
     });
-    if (!res.ok) throw new Error(`Omise request failed: ${res.status} ${method} ${path}`);
+    if (!res.ok) {
+      throw Object.assign(new Error(`Omise request failed: ${res.status} ${method} ${path}`), { status: res.status });
+    }
     return res.json();
   }
 

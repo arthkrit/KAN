@@ -12,6 +12,7 @@ const payResponse = {
     payment_id: { type: 'integer' },
     method: { type: 'string' },
     status: { type: 'string' },
+    order_status: { type: 'string' },
     qr_image_url: nullableStr,
     expires_at: nullableStr,
     authorize_uri: nullableStr,
@@ -49,6 +50,7 @@ export default async function paymentRoutes(app) {
   });
 
   // Omise sends the shopper back here after 3-D Secure. No auth: it only re-reads Omise and redirects.
+  // Always redirects, even if Omise or the sync fails (the webhook will catch up).
   app.get('/payments/omise/return', {
     schema: {
       querystring: {
@@ -65,7 +67,15 @@ export default async function paymentRoutes(app) {
         order by p.id desc limit 1`,
       [orderNo],
     );
-    if (p) await syncCharge(app.deps, await app.deps.omise.getCharge(p.provider_ref));
+    if (p) {
+      try {
+        const charge = await app.deps.omise.getCharge(p.provider_ref);
+        if (charge?.id === p.provider_ref) await syncCharge(app.deps, charge);
+        else req.log.warn({ expected: p.provider_ref, got: charge?.id }, 'omise return: charge id mismatch');
+      } catch (err) {
+        req.log.error({ err, orderNo }, 'omise return: sync failed');
+      }
+    }
     return reply.redirect(`${config.appOrigin}/orders/${encodeURIComponent(orderNo)}`, 302);
   });
 }

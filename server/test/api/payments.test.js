@@ -16,6 +16,7 @@ test('promptpay creates charge and payment(method promptpay, provider omise, sta
     assert.equal(typeof body.payment_id, 'number');
     assert.equal(body.method, 'promptpay');
     assert.equal(body.status, 'pending');
+    assert.equal(body.order_status, 'pending_payment');
     assert.equal(body.qr_image_url, 'https://omise.test/qr/chrg_test_1.svg');
     assert.ok(body.expires_at);
     assert.deepEqual(omise.calls, [{ fn: 'createPromptPayCharge', amount: total, orderNo }]);
@@ -42,6 +43,7 @@ test('card tokn_success marks order paid, stock decremented, stock_deducted true
     const res = await pay(app, cookie, orderNo, { method: 'card', token: 'tokn_success' });
     assert.equal(res.statusCode, 200, res.body);
     assert.equal(res.json().status, 'succeeded');
+    assert.equal(res.json().order_status, 'paid');
     assert.equal(res.json().method, 'card');
     assert.deepEqual(omise.calls[0], {
       fn: 'createCardCharge', amount: total, token: 'tokn_success', orderNo,
@@ -69,6 +71,7 @@ test('card 3DS returns authorize_uri', async () => {
     assert.equal(res.statusCode, 200, res.body);
     assert.equal(res.json().status, 'pending');
     assert.equal(res.json().authorize_uri, 'https://omise.test/3ds/chrg_test_1');
+    assert.equal(res.json().order_status, 'pending_payment');
     assert.equal((await orderRow(pool, orderId)).status, 'pending_payment');
     const { rows: [p] } = await pool.query('select status, raw_payload from payments');
     assert.equal(p.status, 'pending');
@@ -83,11 +86,29 @@ test('card tokn_fail → status failed, order still pending_payment', async () =
     assert.equal(res.statusCode, 200, res.body);
     assert.equal(res.json().status, 'failed');
     assert.equal(res.json().failure_message, 'insufficient funds');
+    assert.equal(res.json().order_status, 'pending_payment');
     assert.equal((await orderRow(pool, orderId)).status, 'pending_payment');
     assert.equal((await pool.query('select status from payments')).rows[0].status, 'failed');
     // Order stays payable: a new card charge is created.
     const again = await pay(app, cookie, orderNo, { method: 'card', token: 'tokn_success' });
     assert.equal(again.json().status, 'succeeded');
+  });
+});
+
+test('card charge succeeded but amount mismatch → payment succeeded, order_status pending_payment', async () => {
+  await withApi(async ({ app, pool, omise }) => {
+    const { cookie, orderNo, orderId } = await placeOrder(app, pool);
+    const create = omise.createCardCharge;
+    omise.createCardCharge = async (args) => {
+      const ch = await create(args);
+      omise.setStatus(ch.id, 'successful', { amount: 1 });
+      return omise.getCharge(ch.id);
+    };
+    const res = await pay(app, cookie, orderNo, { method: 'card', token: 'tokn_test_x' });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.json().status, 'succeeded');
+    assert.equal(res.json().order_status, 'pending_payment');
+    assert.equal((await orderRow(pool, orderId)).status, 'pending_payment');
   });
 });
 
