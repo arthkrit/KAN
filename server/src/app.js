@@ -6,12 +6,13 @@ import { originHook } from './http/auth.js';
 import publicRoutes from './routes/public.js';
 import authRoutes from './routes/auth.js';
 import meRoutes from './routes/me.js';
+import addressRoutes from './routes/addresses.js';
 
 // Later tasks append their route plugins here.
-const routePlugins = [publicRoutes, authRoutes, meRoutes];
+const routePlugins = [publicRoutes, authRoutes, meRoutes, addressRoutes];
 
 export async function buildApp({ config, db, line, omise, now = () => new Date(), logger = false, plugins = [] }) {
-  const app = Fastify({ logger });
+  const app = Fastify({ logger, ajv: { customOptions: { removeAdditional: false } } }); // reject (not strip) unknown body props
   app.decorate('deps', { config, db, line, omise, now });
 
   await app.register(cookie, { secret: config.lineChannelSecret });
