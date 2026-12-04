@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "regions": ["sin1"],
-  "buildCommand": "node db/cli.js migrate && node db/cli.js seed && mkdir -p public",
+  "buildCommand": "node db/cli.js migrate && node db/cli.js seed",
   "outputDirectory": "public",
   "rewrites": [{ "source": "/(.*)", "destination": "/api" }]
 }
