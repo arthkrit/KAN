@@ -117,16 +117,22 @@ OMISE_SECRET_KEY=<...>
 - เมื่อ `TRUST_PROXY=true` API host ยังถูกเรียกตรงได้ (จำเป็นสำหรับ Omise webhook) ผู้เรียกตรงจึงปลอม `x-forwarded-for` ได้ (กระทบเฉพาะ IP ใน session log) ถ้าต้องการ ให้จำกัด host ให้รับเฉพาะ IP ของ Cloudflare
 - Omise webhook (Dashboard > Webhooks): ชี้ตรงไปที่ API host ไม่ผ่าน Pages: `https://<API host>/webhooks/omise`
 
-### 2.3 ตัวที่เลือกใช้: Render (API) + Neon (Postgres) แพ็กเกจฟรี
+### 2.3 ตัวที่เลือกใช้: Vercel (API) + Neon (Postgres) แพ็กเกจฟรี
 
-- **Neon:** สร้าง project region Singapore คัดลอก connection string (`postgresql://…?sslmode=require`) ถ้ามี `&channel_binding=require` ต่อท้ายให้ลบออก
-- **Render:** New → Blueprint → เลือก repo นี้ Render อ่าน `render.yaml` ที่ root แล้วสร้าง service `kan-api`
-  (region Singapore, root `server/`, health check `/health`) และถามค่าที่เป็นความลับ ให้กรอกในหน้า Render เท่านั้น
-- ตอนเริ่มระบบ คำสั่ง start รัน `migrate` และ `seed` ทุกครั้ง (ทั้งสองคำสั่งรันซ้ำได้ ไม่ทับข้อมูลเดิม) จึงไม่ต้องรัน migration เอง
-- สต็อกเริ่มต้นเป็น 0 ทุกตัว (ยังไม่มีหน้า admin) ให้ตั้งสต็อกใน Neon → SQL Editor:
+- **Neon:** สร้าง project region Singapore ใช้ connection string แบบ **pooled** (host มีคำว่า `-pooler`)
+  ถ้ามี `&channel_binding=require` ต่อท้ายให้ลบออก
+- **Vercel:** Add New → Project → import repo นี้ ตั้ง **Root Directory = `server`** (Framework: Other)
+  ที่เหลืออ่านจาก `server/vercel.json`: region `sin1` (Singapore), ทุก path ส่งเข้า `server/api/index.js`
+  ใส่ env ตาม 2.2 ทั้งหมดใน Settings → Environment Variables (ค่าลับกรอกที่ Vercel เท่านั้น)
+- **migration:** build command รัน `migrate` + `seed` กับ `DATABASE_URL` ทุกครั้งที่ deploy (รันซ้ำได้ ไม่ทับข้อมูลเดิม)
+  ระวัง: preview deployment (push branch อื่น) ก็รันกับฐานข้อมูลเดียวกันถ้าตั้ง env ให้ Preview ด้วย ให้ตั้ง env เฉพาะ Production
+- **ยกเลิกออเดอร์หมดเวลา:** Vercel ไม่มี process ค้าง จึงไม่มี timer 60 วินาทีแบบ `server.js`
+  `src/jobs/lazyExpire.js` จะรันงานนี้ตอนต้น request (ไม่เกินนาทีละครั้งต่อ instance) ออเดอร์ค้างจะถูกยกเลิกและคืนสต็อก
+  เมื่อมีคนใช้ร้านครั้งถัดไป ไม่ต้องตั้ง cron และไม่ปลุกฐานข้อมูลตอนไม่มีคนใช้
+- สต็อกเริ่มต้นเป็น 0 ทุกตัว (ยังไม่มีหน้า admin) ให้ตั้งใน Neon → SQL Editor:
   `update products set stock_qty = 20 where slug in ('light-roast','medium-roast','dark-roast');`
-- แพ็กเกจฟรีของ Render จะหลับเมื่อไม่มีคนใช้ 15 นาที คนแรกที่เข้าใช้หลังจากนั้นต้องรอประมาณ 30-60 วินาที
-  Omise ส่ง webhook ซ้ำเองถ้าครั้งแรกไม่สำเร็จ และหน้า checkout เช็กสถานะเองทุก 4 วินาที ถ้าจะขายจริงจังให้อัปเกรดเป็นแพ็กเกจที่ไม่หลับ
+- จากนั้นตั้ง `API_ORIGIN` ของ Worker = URL ของ Vercel (เช่น `https://kan-api.vercel.app`)
+  และ Omise webhook = `https://<vercel url>/webhooks/omise`
 
 ## 3. ตรวจสอบหลังขึ้นระบบ
 
