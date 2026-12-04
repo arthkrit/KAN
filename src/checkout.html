@@ -6,8 +6,31 @@
 <title>KAN | Checkout</title>
 <link rel="stylesheet" href="/assets/site.css">
 </head>
-<body>
-<main id="app"></main>
+<body class="co">
+<header class="co-top">
+  <a class="co-logo" href="/">KAN</a>
+  <a class="co-back" href="/">← กลับไปเลือกต่อ</a>
+</header>
+<main id="app" class="co-main">
+  <h1 class="co-title">ชำระเงิน</h1>
+  <section class="co-sec" id="sec-account" aria-labelledby="h-account">
+    <h2 id="h-account"><span class="co-n">1</span>บัญชี</h2>
+    <div class="co-body"><p class="co-muted">กำลังโหลด…</p></div>
+  </section>
+  <section class="co-sec" id="sec-address" aria-labelledby="h-address">
+    <h2 id="h-address"><span class="co-n">2</span>ที่อยู่จัดส่ง</h2>
+    <div class="co-body"></div>
+  </section>
+  <section class="co-sec" id="sec-summary" aria-labelledby="h-summary">
+    <h2 id="h-summary"><span class="co-n">3</span>สรุปรายการ</h2>
+    <div class="co-body"></div>
+  </section>
+  <section class="co-sec" id="sec-pay" aria-labelledby="h-pay">
+    <h2 id="h-pay"><span class="co-n">4</span>วิธีชำระ</h2>
+    <div class="co-body"></div>
+  </section>
+</main>
+<noscript><p class="co-main">กรุณาเปิดใช้ JavaScript เพื่อชำระเงิน</p></noscript>
 <script type="module" src="/assets/checkout.js"></script>
 </body>
 </html>
