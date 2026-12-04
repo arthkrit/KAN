@@ -1,0 +1,15 @@
+// Cloudflare Workers deploy for the storefront. Build first: `npm run build` writes site/.
+// API_ORIGIN (e.g. https://kan-api.onrender.com) is set in the dashboard: Settings → Variables;
+// keep_vars stops `wrangler deploy` from deleting it.
+{
+  "name": "kan",
+  "main": "worker/index.mjs",
+  "compatibility_date": "2025-09-01",
+  "keep_vars": true,
+  "assets": {
+    "directory": "./site",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "run_worker_first": ["/api/*", "/orders/*"]
+  }
+}

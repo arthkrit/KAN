@@ -71,7 +71,21 @@ curl -X POST http://localhost:3000/webhooks/omise \
 
 ## 2. ขึ้นระบบจริง
 
-### 2.1 Cloudflare Pages (หน้าเว็บ + proxy)
+### 2.1 Cloudflare Workers (หน้าเว็บ + proxy) — ตัวที่ใช้จริง
+
+หน้า Create ของ Cloudflare ตอนนี้พาไปสร้าง Worker เป็นค่าเริ่มต้น repo จึงมี `wrangler.jsonc` + `worker/index.mjs`:
+ไฟล์ใน `site/` เป็น static assets และ worker รันก่อนเฉพาะ `/api/*` (ส่งต่อไป `API_ORIGIN`) กับ `/orders/*` (ส่งหน้า orders)
+
+| ตั้งค่า (Workers & Pages → Create → Import a repository) | ค่า |
+|---|---|
+| Project name | ตรงกับ `name` ใน `wrangler.jsonc` (`kan`) |
+| Build command | `npm run build` |
+| Deploy command | `npx wrangler deploy` |
+| Variable (Settings → Variables and Secrets) | `API_ORIGIN` = origin ของ API ไม่มี `/api` ต่อท้าย |
+
+URL ที่ได้คือ `https://kan.<subdomain ของบัญชี>.workers.dev` ใช้แทน `<name>.pages.dev` ในทุกค่าด้านล่าง
+
+### 2.1b Cloudflare Pages (ทางเลือกเดิม)
 
 | ตั้งค่า | ค่า |
 |---|---|
