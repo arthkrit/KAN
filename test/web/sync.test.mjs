@@ -140,3 +140,39 @@ test('warningsByLine: inactive bundle with null product_id uses the bundle name'
   };
   assert.deepEqual(warningsByLine(priced).get(5), ['3-pack ไม่มีจำหน่ายแล้ว']);
 });
+
+test('non-422 error mid-sync carries the lines dropped so far', async () => {
+  const cart = createCart(fakeStorage());
+  cart.addProduct('ghost', 1);
+  cart.addProduct('light-roast', 1);
+  const err = new ApiError(500, 'http_500');
+  const api = fakeApi((m, p, b) => (b ? err : undefined));
+  await assert.rejects(syncCart({ api, cart, catalog }), (e) => e === err
+    && Array.isArray(e.dropped) && e.dropped.length === 1 && e.dropped[0].slug === 'ghost');
+});
+
+test('DELETE /cart failure rejects before any POST and leaves the local cart', async () => {
+  const cart = createCart(fakeStorage());
+  cart.addProduct('light-roast', 1);
+  const err = new ApiError(500, 'http_500');
+  const api = fakeApi((m) => (m === 'DELETE' ? err : undefined));
+  await assert.rejects(syncCart({ api, cart, catalog }), (e) => e === err);
+  assert.equal(api.calls.filter((c) => c[0] === 'POST').length, 0);
+  assert.deepEqual(cart.lines(), [{ kind: 'product', slug: 'light-roast', qty: 1 }]);
+});
+
+test('bundle with duplicate picks posts repeated ids; stock warning hits the bundle line', async () => {
+  const cart = createCart(fakeStorage());
+  cart.addBundle('3-pack', ['light-roast', 'light-roast', 'dark-roast']);
+  const api = fakeApi();
+  await syncCart({ api, cart, catalog });
+  assert.deepEqual(api.calls[1], ['POST', '/cart/items', { bundle_slug: '3-pack', picks: [1, 1, 3], qty: 1 }]);
+  const priced = {
+    items: [{ id: 7, kind: 'bundle', name: '3-pack', qty: 1, picks: [
+      { product_id: 1, name: 'Light Roast', qty: 2 },
+      { product_id: 3, name: 'Dark Roast', qty: 1 },
+    ] }],
+    warnings: [{ code: 'insufficient_stock', item_id: null, product_id: 1, message: 'x' }],
+  };
+  assert.deepEqual(warningsByLine(priced).get(7), ['Light Roast เหลือไม่พอ']);
+});

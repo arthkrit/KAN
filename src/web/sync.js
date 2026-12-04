@@ -26,7 +26,10 @@ export async function syncCart({ api, cart, catalog }) {
         await api('/cart/items', { method: 'POST', body });
         continue;
       } catch (e) {
-        if (!e || e.status !== 422) throw e;
+        if (!e || e.status !== 422) {
+          if (e && typeof e === 'object') e.dropped = dropped;
+          throw e;
+        }
       }
     }
     dropped.push(line);
