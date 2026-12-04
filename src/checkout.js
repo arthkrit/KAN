@@ -8,15 +8,17 @@ import { syncCart, warningsByLine } from './web/sync.js';
 import { statusLabel } from './web/status.js';
 import {
   validateAddress, afterOrderCreated, createSubmitGuard, countdown, pollUntilPaid,
-  bundlePicksText, readOrderParam,
+  bundlePicksText, readOrderParam, createWakeableSleep, withTimeout, checkOrderAtExpiry,
 } from './web/checkout_logic.js';
 
 export {
   validateAddress, afterOrderCreated, createSubmitGuard, countdown, pollUntilPaid,
-  bundlePicksText, readOrderParam,
+  bundlePicksText, readOrderParam, createWakeableSleep, withTimeout, checkOrderAtExpiry,
 } from './web/checkout_logic.js';
 
 const OMISE_JS = 'https://cdn.omise.co/omise.js';
+const OMISE_TIMEOUT_MS = 15000;
+const OMISE_LOAD_ERROR = 'โหลดระบบชำระเงินด้วยบัตรไม่ได้ ลองใหม่อีกครั้ง';
 const PAID = new Set(['paid', 'packing', 'shipped', 'delivered']);
 const ADDRESS_LABELS = [
   ['recipient_name', 'ชื่อผู้รับ', 'name'],
@@ -66,6 +68,8 @@ function init() {
     syncing: false,
     busy: false,
     leaving: false,
+    payLocked: false,
+    checkoutAttempts: 0,
     hasWarnings: false,
     poll: null,
     timer: null,
@@ -99,8 +103,8 @@ function init() {
 
   function refreshButton() {
     const noCart = !S.orderNo && (!S.priced || !(S.priced.items || []).length);
-    orderBtn.disabled = S.syncing || S.busy || S.leaving || noCart || (!S.orderNo && S.hasWarnings);
-    for (const r of [methodPP, methodCard]) r.disabled = S.busy || S.leaving;
+    orderBtn.disabled = S.syncing || S.busy || S.leaving || S.payLocked || noCart || (!S.orderNo && S.hasWarnings);
+    for (const r of [methodPP, methodCard]) r.disabled = S.busy || S.leaving || S.payLocked;
     orderBtn.textContent = S.orderNo ? 'ชำระเงิน' : 'สั่งซื้อและชำระเงิน';
   }
 
@@ -117,6 +121,10 @@ function init() {
   function handleError(e) {
     if (e && (e.status === 401 || e.code === 'unauthenticated')) return toLogin();
     if (e && e.userText) return showMsg(e.userText);
+    if (e && e.code === 'cart_empty' && S.checkoutAttempts > 1) {
+      // An earlier attempt on this page failed or its response was lost: the order may exist.
+      return showMsg(errorText(e), ordersLink(null));
+    }
     if (e && (e.code === 'order_not_payable' || e.code === 'payment_window_closing')) {
       return showMsg(errorText(e), ordersLink(null));
     }
@@ -160,7 +168,8 @@ function init() {
     fill('sec-account', el('a', { class: 'co-btn co-line-btn', href: loginUrl(location.pathname + location.search), text: 'เข้าสู่ระบบด้วย LINE' }));
     for (const id of ['sec-address', 'sec-summary', 'sec-pay']) { lock(id, true); fill(id); }
     if (!S.orderNo && cart.count() === 0) {
-      fill('sec-summary', el('p', { class: 'co-empty' }, el('span', { text: 'ตะกร้ายังว่าง ' }), el('a', { href: '/', text: 'กลับไปเลือกกาแฟ' })));
+      // Outside the greyed (locked) sections, so it reads as active.
+      $('#sec-address').before(el('p', { class: 'co-empty co-notice' }, el('span', { text: 'ตะกร้ายังว่าง ' }), el('a', { href: '/', text: 'กลับไปเลือกกาแฟ' })));
     }
   }
 
@@ -250,7 +259,7 @@ function init() {
     S.method = m;
     cardBox.hidden = m !== 'card';
     showMsg();
-    if (m === 'card') ensureOmise().catch(handleError);
+    if (m === 'card') ensureOmise().catch((e) => { if (S.method === 'card') handleError(e); });
   }
   methodPP.addEventListener('change', () => selectMethod('promptpay'));
   methodCard.addEventListener('change', () => selectMethod('card'));
@@ -269,14 +278,14 @@ function init() {
   }
   function ensureOmise() {
     if (!omiseReady) {
-      omiseReady = (async () => {
+      omiseReady = withTimeout((async () => {
         const [config] = await Promise.all([
           api('/config'),
-          loadOmiseScript().catch(() => { throw userError('โหลดระบบชำระเงินด้วยบัตรไม่ได้ ลองใหม่อีกครั้ง'); }),
+          loadOmiseScript().catch(() => { throw userError(OMISE_LOAD_ERROR); }),
         ]);
         if (!config || !config.omise_public_key || !window.Omise) throw userError('ชำระด้วยบัตรไม่ได้ในขณะนี้ กรุณาเลือก PromptPay');
         window.Omise.setPublicKey(config.omise_public_key);
-      })();
+      })(), OMISE_TIMEOUT_MS, () => userError(OMISE_LOAD_ERROR));
       omiseReady.catch(() => { omiseReady = null; });
     }
     return omiseReady;
@@ -306,7 +315,7 @@ function init() {
   }
 
   function stopPolling() {
-    if (S.poll) S.poll.stopped = true;
+    if (S.poll) { S.poll.stopped = true; S.poll.cleanup(); }
     S.poll = null;
     if (S.timer) clearInterval(S.timer);
     S.timer = null;
@@ -345,16 +354,25 @@ function init() {
       el('p', { class: 'co-sub' }, el('span', { text: 'ชำระภายใน ' }), left),
       el('p', { class: 'co-sub' }, el('span', { text: 'หมายเลขคำสั่งซื้อ ' }), el('span', { class: 'co-mono', text: S.orderNo }))));
 
-    const signal = { stopped: false };
+    // Poll at once when the tab becomes visible again instead of waiting out the interval.
+    const waker = createWakeableSleep();
+    const onVisible = () => { if (document.visibilityState === 'visible') waker.wake(); };
+    document.addEventListener('visibilitychange', onVisible);
+    const signal = { stopped: false, cleanup: () => document.removeEventListener('visibilitychange', onVisible) };
     S.poll = signal;
     const expires = Date.parse(res.expires_at);
     if (!Number.isNaN(expires)) {
       S.timer = setInterval(() => {
         left.textContent = countdown(res.expires_at, Date.now());
-        if (Date.now() >= expires) renderClosed('หมดเวลาชำระเงิน');
+        if (Date.now() < expires) return;
+        // Countdown hit 0: stop, then ask the server once (a payment may have landed in the last seconds).
+        stopPolling();
+        checkOrderAtExpiry({ api, orderNo: S.orderNo })
+          .then((r) => (r === 'paid' ? showThanks() : renderClosed('หมดเวลาชำระเงิน')))
+          .catch(() => toLogin());
       }, 1000);
     }
-    pollUntilPaid({ api, orderNo: S.orderNo, isVisible: () => document.visibilityState === 'visible', signal })
+    pollUntilPaid({ api, orderNo: S.orderNo, isVisible: () => document.visibilityState === 'visible', sleep: waker.sleep, signal })
       .then((r) => {
         if (r === 'paid') showThanks();
         else if (r === 'closed') renderClosed('คำสั่งซื้อนี้ถูกยกเลิกหรือหมดเวลาชำระแล้ว');
@@ -383,6 +401,8 @@ function init() {
       cardIn.cvv.value = '';
       return showMsg(res.failure_message || 'ชำระเงินไม่สำเร็จ ลองใหม่อีกครั้ง');
     }
+    // Card pending without a usable 3-D Secure link: do not invite another charge attempt.
+    S.payLocked = true;
     showMsg('กำลังตรวจสอบการชำระเงิน…', ordersLink(S.orderNo));
   }
 
@@ -413,6 +433,7 @@ function init() {
       if (!S.orderNo) {
         if (!S.addressId) throw userError('กรุณาเลือกหรือบันทึกที่อยู่จัดส่งก่อน');
         const note = noteIn.value.trim();
+        S.checkoutAttempts += 1;
         const order = await api('/checkout', { method: 'POST', body: { address_id: S.addressId, customer_note: note || null } });
         afterOrderCreated(order.order_no, { cart, history });
         enterResume(order);
@@ -447,6 +468,26 @@ function init() {
     fill('sec-pay', payBox);
   }
 
+  function loadAddresses() {
+    return api('/me/addresses').then((list) => {
+      if (S.orderNo) return;
+      S.addresses = Array.isArray(list) ? list : [];
+      const def = S.addresses.find((a) => a.is_default) || S.addresses[0];
+      S.addressId = def ? def.id : null;
+      renderAddresses(S.addresses.length === 0);
+    }, (e) => {
+      if (e && e.status === 401) return toLogin();
+      if (S.orderNo) return;
+      const retry = el('button', { class: 'co-link-btn', type: 'button', text: 'ลองอีกครั้ง' });
+      retry.addEventListener('click', () => {
+        retry.disabled = true;
+        fill('sec-address', el('p', { class: 'co-muted', text: 'กำลังโหลด…' }));
+        loadAddresses();
+      });
+      fill('sec-address', el('p', { class: 'co-notice' }, el('span', { text: errorText(e) + ' ' }), retry));
+    });
+  }
+
   async function loadCart() {
     if (cart.count() === 0) return renderEmpty();
     S.syncing = true;
@@ -455,16 +496,7 @@ function init() {
     fill('sec-address', el('p', { class: 'co-muted', text: 'กำลังโหลด…' }));
     fill('sec-pay', payBox);
 
-    const addrP = api('/me/addresses').then((list) => {
-      if (S.orderNo) return;
-      S.addresses = Array.isArray(list) ? list : [];
-      const def = S.addresses.find((a) => a.is_default) || S.addresses[0];
-      S.addressId = def ? def.id : null;
-      renderAddresses(S.addresses.length === 0);
-    }, (e) => {
-      if (e && e.status === 401) return toLogin();
-      if (!S.orderNo) fill('sec-address', el('p', { class: 'co-notice', text: errorText(e) }));
-    });
+    const addrP = loadAddresses();
 
     try {
       const catalog = await loadCatalog(api);

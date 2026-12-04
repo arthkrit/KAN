@@ -78,9 +78,43 @@ export async function pollUntilPaid({
   }
 }
 
-// Server-grouped bundle picks: 'Light Roast ×2 · Dark Roast ×1'.
+// Server-grouped bundle picks: 'Light ×2 · Dark ×1' (trailing ' Roast' stripped, as catalog.js pickNames).
 export function bundlePicksText(picks) {
-  return (picks || []).map((p) => p.name + ' ×' + p.qty).join(' · ');
+  return (picks || []).map((p) => String(p.name).replace(/ Roast$/, '') + ' ×' + p.qty).join(' · ');
+}
+
+// sleep(ms) that wake() can end early (used to poll at once when the tab becomes visible).
+export function createWakeableSleep() {
+  let pending = null;
+  return {
+    sleep(ms) {
+      return new Promise((resolve) => {
+        const timer = setTimeout(done, ms);
+        function done() { clearTimeout(timer); if (pending === done) pending = null; resolve(); }
+        pending = done;
+      });
+    },
+    wake() { if (pending) pending(); },
+  };
+}
+
+// Settles like promise, or rejects with makeError() after ms.
+export function withTimeout(promise, ms, makeError) {
+  let timer;
+  const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(makeError()), ms); });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+// One last GET /orders/:no when the PromptPay countdown hits 0: 'paid' (paid or later) or 'expired'.
+// 401 is rethrown (send to login); any other failure counts as expired.
+export async function checkOrderAtExpiry({ api, orderNo }) {
+  try {
+    const order = await api('/orders/' + encodeURIComponent(orderNo));
+    return order && PAID.has(order.status) ? 'paid' : 'expired';
+  } catch (e) {
+    if (e && e.status === 401) throw e;
+    return 'expired';
+  }
 }
 
 // ?order=KAN-YYYYMMDD-NNNN → the order number, else null.

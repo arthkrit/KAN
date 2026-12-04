@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   validateAddress, afterOrderCreated, createSubmitGuard, countdown, pollUntilPaid,
-  bundlePicksText, readOrderParam,
+  bundlePicksText, readOrderParam, createWakeableSleep, withTimeout, checkOrderAtExpiry,
 } from '../../src/web/checkout_logic.js';
 import { ApiError } from '../../src/web/api.js';
 
@@ -188,8 +188,9 @@ test('pollUntilPaid: stop() → stopped, no further fetches', async () => {
   assert.equal(calls.length, 2);
 });
 
-test('bundlePicksText: server picks as "<Name> ×<qty>" joined by " · "', () => {
-  assert.equal(bundlePicksText([{ name: 'Light Roast', qty: 2 }, { name: 'Dark Roast', qty: 1 }]), 'Light Roast ×2 · Dark Roast ×1');
+test('bundlePicksText: server picks as "<Name> ×<qty>" joined by " · ", trailing " Roast" stripped', () => {
+  assert.equal(bundlePicksText([{ name: 'Light Roast', qty: 2 }, { name: 'Dark Roast', qty: 1 }]), 'Light ×2 · Dark ×1');
+  assert.equal(bundlePicksText([{ name: 'Roast Blend', qty: 1 }]), 'Roast Blend ×1');
   assert.equal(bundlePicksText([]), '');
   assert.equal(bundlePicksText(undefined), '');
 });
@@ -200,4 +201,45 @@ test('readOrderParam: valid order numbers only', () => {
   assert.equal(readOrderParam(''), null);
   assert.equal(readOrderParam('?order=../../x'), null);
   assert.equal(readOrderParam('?order='), null);
+});
+
+test('createWakeableSleep: resolves after ms, or early on wake()', async () => {
+  const w = createWakeableSleep();
+  const t0 = Date.now();
+  await w.sleep(5);
+  assert.ok(Date.now() - t0 >= 4);
+  const t1 = Date.now();
+  const p = w.sleep(60000);
+  w.wake();
+  await p;
+  assert.ok(Date.now() - t1 < 1000);
+  w.wake(); // no sleeper: harmless
+});
+
+test('pollUntilPaid + wakeable sleep: visibility wake fetches without waiting the interval', async () => {
+  const { api, calls } = fakeOrdersApi(['paid']);
+  const w = createWakeableSleep();
+  const t0 = Date.now();
+  const done = pollUntilPaid({ api, orderNo: 'X', intervalMs: 60000, sleep: w.sleep });
+  setTimeout(() => w.wake(), 5);
+  assert.equal(await done, 'paid');
+  assert.equal(calls.length, 1);
+  assert.ok(Date.now() - t0 < 1000);
+});
+
+test('withTimeout: passes through a fast result, rejects with the given error when slow', async () => {
+  assert.equal(await withTimeout(Promise.resolve(7), 50, () => new Error('slow')), 7);
+  await assert.rejects(withTimeout(Promise.reject(new Error('own')), 50, () => new Error('slow')), /own/);
+  await assert.rejects(withTimeout(new Promise(() => {}), 10, () => new Error('slow')), /slow/);
+});
+
+test('checkOrderAtExpiry: one final fetch → paid or expired', async () => {
+  const paid = fakeOrdersApi(['paid']);
+  assert.equal(await checkOrderAtExpiry({ api: paid.api, orderNo: 'X' }), 'paid');
+  assert.deepEqual(paid.calls, ['/orders/X']);
+  assert.equal(await checkOrderAtExpiry({ api: fakeOrdersApi(['shipped']).api, orderNo: 'X' }), 'paid');
+  assert.equal(await checkOrderAtExpiry({ api: fakeOrdersApi(['pending_payment']).api, orderNo: 'X' }), 'expired');
+  assert.equal(await checkOrderAtExpiry({ api: fakeOrdersApi(['cancelled']).api, orderNo: 'X' }), 'expired');
+  assert.equal(await checkOrderAtExpiry({ api: fakeOrdersApi([new ApiError(0, 'network')]).api, orderNo: 'X' }), 'expired');
+  await assert.rejects(checkOrderAtExpiry({ api: fakeOrdersApi([new ApiError(401, 'unauthenticated')]).api, orderNo: 'X' }), (e) => e.status === 401);
 });
