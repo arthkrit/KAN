@@ -1,1 +1,1 @@
-{"version":"0.0.1","configurations":[{"name":"stride","runtimeExecutable":"node","runtimeArgs":["src/serve.js"],"port":5178},{"name":"kan","runtimeExecutable":"node","runtimeArgs":["src/dev.js"],"port":5179}]}
+{"version":"0.0.1","configurations":[{"name":"stride","runtimeExecutable":"node","runtimeArgs":["src/serve.js"],"port":5178},{"name":"kan","runtimeExecutable":"node","runtimeArgs":["src/dev.js"],"port":5179},{"name":"api","runtimeExecutable":"npm","runtimeArgs":["--prefix","server","start"],"port":3000,"url":"http://localhost:3000"}]}

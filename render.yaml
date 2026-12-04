@@ -1,0 +1,32 @@
+# Render Blueprint for the KAN API (server/). Secrets are marked sync:false:
+# Render asks for them in the dashboard when the Blueprint is created; never put values here.
+services:
+  - type: web
+    name: kan-api
+    runtime: node
+    region: singapore
+    plan: free
+    rootDir: server
+    buildCommand: npm ci
+    # Migrations and seed are idempotent, so they run on every boot (free plan has no pre-deploy step).
+    startCommand: node db/cli.js migrate && node db/cli.js seed && node src/server.js
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: LINE_CHANNEL_ID
+        sync: false
+      - key: LINE_CHANNEL_SECRET
+        sync: false
+      - key: OMISE_PUBLIC_KEY
+        sync: false
+      - key: OMISE_SECRET_KEY
+        sync: false
+      - key: APP_ORIGIN
+        sync: false
+      - key: API_BASE_URL
+        sync: false
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: TRUST_PROXY
+        value: "true"
