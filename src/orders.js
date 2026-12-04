@@ -71,8 +71,10 @@ function init() {
       await after();
     } catch (e) {
       if (e && e.status === 401) return toLogin();
-      btn.disabled = false;
       alert(errorText(e));
+      // Order already paid/cancelled/expired: refresh so stale จ่ายต่อ/ยกเลิก buttons go away.
+      if (e && e.code === 'order_not_payable') return after();
+      btn.disabled = false;
     }
   }
 

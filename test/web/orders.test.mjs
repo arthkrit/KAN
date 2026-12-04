@@ -49,3 +49,12 @@ test('awaitingCardResult', () => {
   assert.equal(awaitingCardResult(ord([]), NOW), false);
   assert.equal(awaitingCardResult({ status: 'pending_payment' }, NOW), false);
 });
+
+test('awaitingCardResult: 15-minute boundary is inclusive', () => {
+  assert.equal(awaitingCardResult(ord([{ method: 'card', status: 'pending', created_at: ago(15) }]), NOW), true);
+  assert.equal(awaitingCardResult(ord([{ method: 'card', status: 'pending', created_at: new Date(NOW - 15 * 60000 - 1).toISOString() }]), NOW), false);
+});
+
+test('parseRoute: extra path segments fall back to the list view', () => {
+  assert.deepEqual(parseRoute('/orders/a/b'), { view: 'list' });
+});
