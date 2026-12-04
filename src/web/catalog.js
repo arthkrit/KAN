@@ -28,7 +28,7 @@ export async function loadCatalog(api) {
     const [products, bundle] = await Promise.all([api('/products'), api('/bundles/3-pack')]);
     return catalogFromApi(products, bundle);
   } catch {
-    return FALLBACK_CATALOG;
+    return structuredClone(FALLBACK_CATALOG);
   }
 }
 

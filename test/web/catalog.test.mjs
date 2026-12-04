@@ -33,3 +33,12 @@ test('falls back when API fails', async () => {
 test('pickNames', () => {
   assert.equal(pickNames(['light-roast', 'medium-roast', 'dark-roast'], FALLBACK_CATALOG), 'Light · Medium · Dark');
 });
+
+test('fallback result is a fresh copy', async () => {
+  const api = async () => { throw new ApiError(0, 'network'); };
+  const a = await loadCatalog(api);
+  a.products['light-roast'].price_satang = 1;
+  const b = await loadCatalog(api);
+  assert.equal(b.products['light-roast'].price_satang, 39000);
+  assert.equal(FALLBACK_CATALOG.products['light-roast'].price_satang, 39000);
+});

@@ -99,3 +99,25 @@ test('aliased import', () => {
     assert.equal(run(inlineModules("import { a as q } from './a.js';", dir), 'q'), 3);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('inlineModules rejects import cycles', () => {
+  const dir = tempDir({
+    'a.js': "import { b } from './b.js';\nexport const a = b;",
+    'b.js': "import { a } from './a.js';\nexport const b = a;",
+  });
+  try {
+    assert.throws(() => inlineModules("import { a } from './a.js';", dir), /cycle/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('build removes stale site files', () => {
+  const t2 = fs.mkdtempSync(path.join(os.tmpdir(), 'kan-build2-'));
+  try {
+    build({ outRoot: t2 });
+    const stray = path.join(t2, 'site/assets/web/stale.js');
+    fs.writeFileSync(stray, 'x');
+    build({ outRoot: t2 });
+    assert.ok(!fs.existsSync(stray));
+    assert.ok(fs.existsSync(path.join(t2, 'site/assets/web/cart.js')));
+  } finally { fs.rmSync(t2, { recursive: true, force: true }); }
+});

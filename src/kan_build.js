@@ -8,8 +8,9 @@ const IMPORT_RE = /^[ \t]*import\s*\{([^}]*)\}\s*from\s*(['"])(\.{1,2}\/[^'"]+)\
 // Inline relative `import { … } from './x.js'` statements. Each module becomes a scoped IIFE so its
 // private top-level names cannot collide with the importer's; each module is evaluated once.
 function inlineModules(code, fromDir, seen = new Set()) {
-  const names = new Map(), decls = [];
+  const names = new Map(), decls = [], stack = new Set();
   const modVar = file => {
+    if (stack.has(file)) throw new Error('inlineModules: import cycle through ' + file);
     if (names.has(file)) return names.get(file);
     const v = '__mod_' + p.basename(file, '.js').replace(/\W/g, '_') + '_' + names.size;
     names.set(file, v);
@@ -18,7 +19,9 @@ function inlineModules(code, fromDir, seen = new Set()) {
       const text = fs.readFileSync(file, 'utf8');
       if (/^export\s+(default|\{|\*)/m.test(text)) throw new Error('inlineModules: unsupported export form in ' + file);
       const exported = [...text.matchAll(EXPORT_RE)].map(m => m[1]);
+      stack.add(file);
       const body = rewrite(text.replace(/^export\s+/gm, ''), p.dirname(file));
+      stack.delete(file);
       decls.push(`const ${v} = (() => {\n${body}\nreturn { ${exported.join(', ')} };\n})();`);
     }
     return v;
@@ -40,6 +43,7 @@ function inlineModules(code, fromDir, seen = new Set()) {
 }
 
 function build({ outRoot }) {
+  fs.rmSync(p.join(outRoot, 'site'), { recursive: true, force: true });
   const rd = f => fs.readFileSync(p.join(SRC, f));
   const b64 = f => rd(f).toString('base64');
   const write = (f, data) => { const t = p.join(outRoot, f); fs.mkdirSync(p.dirname(t), { recursive: true }); fs.writeFileSync(t, data); };
