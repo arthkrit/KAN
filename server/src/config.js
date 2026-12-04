@@ -24,6 +24,7 @@ export function loadConfig(env) {
     appOrigin: str(env, 'APP_ORIGIN', 'http://localhost:5179').replace(/\/+$/, ''),
     apiBaseUrl,
     cookieSecure: env.COOKIE_SECURE === 'true',
+    trustProxy: env.TRUST_PROXY === 'true',
     sessionTtlDays: int(env, 'SESSION_TTL_DAYS', 30),
     lineChannelId: env.LINE_CHANNEL_ID,
     lineChannelSecret: env.LINE_CHANNEL_SECRET,

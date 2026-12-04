@@ -1,0 +1,10 @@
+{
+  "name": "kan-storefront",
+  "private": true,
+  "engines": { "node": ">=18.19" },
+  "scripts": {
+    "build": "node src/kan_build.js",
+    "dev": "node src/dev.js",
+    "test": "cd test && node --test"
+  }
+}

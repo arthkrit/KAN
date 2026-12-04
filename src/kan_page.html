@@ -176,7 +176,7 @@ a{color:inherit;text-decoration:none}
   .brand{gap:9px;font-size:16px}
   .chip.off{display:none}
   .chip,.dibs{height:34px}
-  #basket{width:42px}
+  #basket,#account{width:42px}
   .dibs{font-size:13.5px;padding:0 14px}
   #pill{top:auto;bottom:calc(14px + env(safe-area-inset-bottom));translate:-50% 0;transform:translateY(200%);background:rgba(255,255,255,.55);padding:4px}
   #pill a{height:34px;display:flex;align-items:center;padding:0 15px;font-size:14px}
@@ -245,6 +245,46 @@ a{color:inherit;text-decoration:none}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
+/* ---------- account chip / cart drawer / toast ---------- */
+#account{position:relative;width:calc(44*var(--n));min-width:38px;padding:0;color:inherit}
+#account svg{width:calc(18*var(--n));min-width:15px;height:auto}
+body.dr-lock{overflow:hidden}
+#drawer{position:fixed;inset:0;z-index:110;visibility:hidden;transition:visibility 0s linear .35s;font-family:Inter,"Noto Sans Thai","Leelawadee UI",Thonburi,sans-serif}
+#drawer.open{visibility:visible;transition:none}
+.dr-bd{position:absolute;inset:0;background:rgba(20,16,14,.45);opacity:0;transition:opacity .3s}
+#drawer.open .dr-bd{opacity:1}
+.dr-panel{position:absolute;top:0;right:0;bottom:0;width:min(420px,100vw);background:var(--cream);color:var(--ink);display:flex;flex-direction:column;transform:translateX(100%);transition:transform .35s cubic-bezier(.22,.9,.24,1);outline:none;box-shadow:-8px 0 40px rgba(0,0,0,.18)}
+#drawer.open .dr-panel{transform:none}
+.dr-head{display:flex;align-items:center;justify-content:space-between;padding:18px 20px;border-bottom:1px solid rgba(0,0,0,.12)}
+.dr-head h2{margin:0;font:700 18px/1.3 Inter,"Noto Sans Thai","Leelawadee UI",Thonburi,sans-serif}
+.dr-x{width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:inherit;cursor:pointer;display:grid;place-items:center}
+.dr-x:hover{background:rgba(0,0,0,.07)}
+.dr-x svg{width:16px;height:16px}
+.dr-list{flex:1;overflow-y:auto;overscroll-behavior:contain}
+.dr-row{padding:16px 20px;border-bottom:1px solid rgba(0,0,0,.12)}
+.dr-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.dr-name{font:600 16px/1.3 Inter,"Noto Sans Thai","Leelawadee UI",Thonburi,sans-serif}
+.dr-sub{font:400 14px/1.3 Inter,"Noto Sans Thai","Leelawadee UI",Thonburi,sans-serif;opacity:.7}
+.dr-ctl{display:flex;align-items:center;gap:8px;flex:none}
+.dr-ctl button{font:600 14px/1 Inter,"Noto Sans Thai","Leelawadee UI",Thonburi,sans-serif;color:inherit;cursor:pointer}
+.dr-dec,.dr-inc{width:30px;height:30px;border:1.5px solid currentColor;border-radius:50%;background:transparent;font-size:16px!important}
+.dr-dec:disabled,.dr-inc:disabled{opacity:.3;cursor:default}
+.dr-q{min-width:22px;text-align:center;font:500 14px/1 "DM Mono",monospace}
+.dr-del{border:0;background:transparent;text-decoration:underline;padding:6px 4px;margin-left:4px}
+.dr-price{text-align:right;margin-top:6px;font:500 15px/1.2 "DM Mono",monospace}
+.dr-empty{margin:48px 20px;text-align:center;opacity:.65;font:400 16px/1.4 Inter,"Noto Sans Thai","Leelawadee UI",Thonburi,sans-serif}
+.dr-foot{padding:16px 20px calc(16px + env(safe-area-inset-bottom));border-top:1px solid rgba(0,0,0,.12)}
+.dr-pay{width:100%;height:50px;border:0;border-radius:99px;background:var(--ink);color:var(--cream);font:700 16px/1 Inter,"Noto Sans Thai","Leelawadee UI",Thonburi,sans-serif;cursor:pointer}
+.dr-pay:disabled{opacity:.35;cursor:default}
+.dr-panel :focus-visible{outline:2px solid currentColor;outline-offset:2px}
+#toast{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));z-index:115;translate:-50% 0;max-width:calc(100vw - 32px);padding:12px 20px;border-radius:99px;background:var(--ink);color:var(--cream);font:600 14px/1.3 Inter,"Noto Sans Thai","Leelawadee UI",Thonburi,sans-serif;opacity:0;pointer-events:none;transition:opacity .3s}
+#toast.on{opacity:1}
+.card .add:disabled{width:auto;padding:0 14px;border-radius:99px;font:700 13px/1 Inter,"Noto Sans Thai","Leelawadee UI",Thonburi,sans-serif;background:rgba(0,0,0,.45);cursor:default}
+.card .add:disabled:hover{scale:1}
+.th:disabled{opacity:.4;cursor:not-allowed}
+.th:disabled:hover .sq{translate:none}
+@media (max-width:767px){.dr-panel{width:100vw}}
+@media (prefers-reduced-motion:reduce){.dr-panel,.dr-bd,#toast{transition:none!important}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
@@ -263,6 +303,9 @@ a{color:inherit;text-decoration:none}
   </a>
   <div class="right">
     <span class="chip off">% OFF</span>
+    <a class="chip" id="account" href="/orders" aria-label="คำสั่งซื้อของฉัน">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="6.5" r="3.2"/><path d="M3.8 17c.5-3.4 3-5.3 6.2-5.3s5.7 1.9 6.2 5.3"/></svg>
+    </a>
     <button class="chip" id="basket" type="button" aria-label="Cart">
       <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3.5 7h13l-1.2 9.2a1.5 1.5 0 0 1-1.5 1.3H6.2a1.5 1.5 0 0 1-1.5-1.3z"/><path d="M7 7V5.5a3 3 0 0 1 6 0V7"/></svg>
       <span id="badge">0</span>
@@ -323,6 +366,16 @@ a{color:inherit;text-decoration:none}
   <button id="buy" type="button" disabled><span class="lbl">Pick 3 more</span><span class="pr">฿1,050</span></button>
 </section>
 </main>
+
+<div id="drawer" aria-hidden="true">
+  <div class="dr-bd"></div>
+  <section class="dr-panel" role="dialog" aria-modal="true" aria-labelledby="dr-title" tabindex="-1">
+    <div class="dr-head"><h2 id="dr-title">ตะกร้าของคุณ</h2><button class="dr-x" type="button" aria-label="ปิด"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button></div>
+    <div class="dr-list"></div>
+    <div class="dr-foot"><button class="dr-pay" type="button">ชำระเงิน</button></div>
+  </section>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <script type="module">
 __APP__

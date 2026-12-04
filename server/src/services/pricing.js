@@ -91,7 +91,7 @@ export async function priceCart(db, userId, config) {
     } else {
       if (!r.p_active) warnInactive(r.id, r.p_name, r.product_id);
       items.push({
-        id: r.id, kind: 'product', name: r.p_name, qty: r.qty,
+        id: r.id, kind: 'product', product_id: r.product_id, name: r.p_name, qty: r.qty,
         unit_price_satang: r.p_price, line_total_satang: r.p_price * r.qty,
       });
     }

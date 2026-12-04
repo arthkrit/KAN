@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import { createCart, CART_KEY } from './web/cart.js';
+import { createApi } from './web/api.js';
+import { formatBaht } from './web/money.js';
+import { loadCatalog, FALLBACK_CATALOG } from './web/catalog.js';
+import { mountDrawer } from './web/drawer.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 /* ================= data ================= */
@@ -7,11 +12,11 @@ const SHEET_URL = '__SHEET__';
 const SW = 2016, SH = 1371;
 /* Edit names, colours, tasting notes and back-label copy here. */
 const FL = [
-  { name: 'Light Roast',  box: [24, 24, 640, 591],   col: '#a9b48e', accent: '#7d9159', bit: 0,
+  { name: 'Light Roast',  slug: 'light-roast',  box: [24, 24, 640, 591],   col: '#a9b48e', accent: '#7d9159', bit: 0,
     notes: 'Jasmine • Citrus • Honey', body: 'bright acidity, a clean body and floral, citrus notes.' },
-  { name: 'Medium Roast', box: [688, 24, 640, 591],  col: '#d8b672', accent: '#d9a94e', bit: 1,
+  { name: 'Medium Roast', slug: 'medium-roast', box: [688, 24, 640, 591],  col: '#d8b672', accent: '#d9a94e', bit: 1,
     notes: 'Caramel • Milk chocolate • Almond', body: 'a balanced body, gentle sweetness and caramel notes.' },
-  { name: 'Dark Roast',   box: [1352, 24, 640, 591], col: '#c47a74', accent: '#b02a35', bit: 2,
+  { name: 'Dark Roast',   slug: 'dark-roast',   box: [1352, 24, 640, 591], col: '#c47a74', accent: '#b02a35', bit: 2,
     notes: 'Dark chocolate • Caramel • Roasted nuts', body: 'a rich body, low acidity and deep chocolatey notes.' },
 ];
 const N = FL.length;
@@ -90,7 +95,7 @@ let reveal = null, lastInteract = 0, autoOn = !RM;
 let heroU = 1, heroSpread = 1, arcCx = 0, arcCy = 0, heroRatio = 1;
 let step = 0, flip = { ang: 0, from: 0, to: 0, start: 0, dur: 1 };
 let p1 = 0, p3 = 0, q = 0, poke = null, stripCentered = false, navAct = -1;
-let cart = 0;
+let cart = 0; /* badge count shown (the cart itself lives in `store`) */
 const ss = { on: false, cur: 0, target: 0 };
 
 /* ================= hero: bits ================= */
@@ -517,7 +522,8 @@ const cards = FL.map((f, i) => {
   el.addEventListener('pointerup', () => { c.press = false; apply(); });
   el.addEventListener('pointercancel', () => { c.press = false; apply(); });
   el.addEventListener('click', e => {
-    if (e.target.closest('.add')) { fly([pk], () => setCart(cart + 1)); return; }
+    const addBtn = e.target.closest('.add');
+    if (addBtn) { if (!addBtn.disabled) { const slug = f.slug; fly([pk], () => store.addProduct(slug)); } return; }
     const r = pk.getBoundingClientRect();
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
     if (RM) return;
@@ -539,10 +545,12 @@ function pokeScale(now, f) {
 /* ================= cart / fly ================= */
 function bump() { if (!RM) basket.animate([{ scale: 1 }, { scale: 1.18 }, { scale: 1 }], { duration: 320, easing: 'ease-out' }); }
 function setCart(n) {
+  const up = n > cart, was = badge.classList.contains('on');
   cart = n; badge.textContent = n;
-  if (n <= 0) return;
-  if (!badge.classList.contains('on')) {
-    badge.classList.add('on');
+  if (n <= 0) { badge.classList.remove('on'); return; }
+  badge.classList.add('on');
+  if (!up) return;
+  if (!was) {
     if (!RM) badge.animate([{ scale: 0 }, { scale: 1.5, offset: .55 }, { scale: 1 }], { duration: 350, easing: 'ease-out' });
   } else if (!RM) badge.animate([{ scale: 1.5 }, { scale: 1 }], { duration: 350, easing: 'cubic-bezier(.34,1.56,.64,1)' });
 }
@@ -602,10 +610,11 @@ function renderPack(changed = -1) {
   });
   if (buyDone) return;
   const left = pack.filter(v => v == null).length;
-  buy.disabled = left > 0;
+  buy.disabled = left > 0 || !catalog.bundle;
   buyLbl.textContent = left ? `Pick ${left} more` : 'Add to cart';
 }
 function addFl(f) {
+  if (!inStock(f)) return;
   const i = pack.indexOf(null); if (i < 0) return;
   pack[i] = f; renderPack(i);
   glow.style.setProperty('--g', rgba(FL[f].col, .72));
@@ -614,7 +623,8 @@ function addFl(f) {
 buy.addEventListener('click', () => {
   if (pack.includes(null) || buyDone) return;
   touched = true;
-  fly(slots.map(s => s.sb), () => setCart(cart + 1));
+  const picks = pack.map(i => FL[i].slug);
+  fly(slots.map(s => s.sb), () => store.addBundle('3-pack', picks));
   setTimeout(() => {
     pack = [null, null, null]; buyDone = true; renderPack();
     buy.classList.add('done'); buyLbl.textContent = 'Added to cart';
@@ -622,6 +632,48 @@ buy.addEventListener('click', () => {
   }, 60);
 });
 renderPack();
+
+/* ================= store: cart, catalog, drawer ================= */
+const store = createCart();
+let catalog = structuredClone(FALLBACK_CATALOG);
+const inStock = f => { const p = catalog.products[FL[f].slug]; return !p || p.in_stock !== false; };
+function applyCatalog() {
+  FL.forEach(f => { const p = catalog.products[f.slug]; if (p && p.name) f.name = p.name; });
+  cards.forEach((c, i) => {
+    const add = $('.add', c.el), ok = inStock(i);
+    add.disabled = !ok;
+    if (ok) add.innerHTML = PLUS; else add.textContent = 'หมด';
+    add.setAttribute('aria-label', ok ? `Add a bag of ${FL[i].name} to the cart` : `${FL[i].name} is out of stock`);
+  });
+  thumbs.forEach((t, i) => {
+    t.disabled = !inStock(i);
+    const nm = FL[i].name;
+    t.setAttribute('aria-label', `Add ${nm} to the pack`);
+    $('.lb', t).textContent = nm;
+  });
+  cards.forEach((c, i) => $('.pk', c.el).setAttribute('aria-label', `${FL[i].name} bar`));
+  pack = pack.map(v => (v != null && !inStock(v) ? null : v));
+  if (catalog.bundle) $('#buy .pr').textContent = formatBaht(catalog.bundle.price_satang);
+  else $('#buy .pr').textContent = '—';
+  renderPack();
+}
+const drawer = mountDrawer({ root: $('#drawer'), cart: store, getCatalog: () => catalog });
+basket.addEventListener('click', () => drawer.open());
+store.onChange(() => setCart(store.count()));
+cart = store.count(); badge.textContent = cart; badge.classList.toggle('on', cart > 0);
+addEventListener('storage', e => { if (e.key === null || e.key === CART_KEY) store.reload(); });
+loadCatalog(createApi()).then(c => { catalog = c; applyCatalog(); drawer.render(); });
+{
+  const toast = $('#toast'); let tt = 0;
+  const say = msg => { toast.textContent = msg; toast.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => toast.classList.remove('on'), 4000); };
+  const qs = new URLSearchParams(location.search);
+  const MSG = { failed: 'เข้าสู่ระบบไม่สำเร็จ ลองอีกครั้ง', cancelled: 'ยกเลิกการเข้าสู่ระบบ' };
+  let dirty = false;
+  if (MSG[qs.get('login')]) { say(MSG[qs.get('login')]); qs.delete('login'); dirty = true; }
+  else if (qs.has('login')) { qs.delete('login'); dirty = true; }
+  if (qs.get('cart') === 'open') { drawer.open(); qs.delete('cart'); dirty = true; }
+  if (dirty) { const q = qs.toString(); history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash); }
+}
 
 /* ================= reveals on scroll ================= */
 const once = (el, thr, fn) => { const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); fn(); } }, { threshold: thr }); io.observe(el); };
@@ -657,7 +709,7 @@ function smoothTo(y) {
   ss.target = y; ss.on = true;
 }
 addEventListener('wheel', e => {
-  if (e.ctrlKey || RM || COARSE || body.classList.contains('locked')) return;
+  if (e.ctrlKey || RM || COARSE || body.classList.contains('locked') || body.classList.contains('dr-lock')) return;
   if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
   e.preventDefault();
   let d = e.deltaY; if (e.deltaMode === 1) d *= 40; else if (e.deltaMode === 2) d *= innerHeight;
@@ -715,7 +767,7 @@ autoBtn.addEventListener('click', () => { autoOn = !autoOn; autoBtn.setAttribute
 if (!autoOn) autoBtn.setAttribute('aria-pressed', 'false');
 addEventListener('keydown', e => {
   ss.on = false;
-  if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && entered && heroRatio >= .5 && !e.altKey && !e.metaKey && !e.ctrlKey) {
+  if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && entered && !body.classList.contains('dr-lock') && heroRatio >= .5 && !e.altKey && !e.metaKey && !e.ctrlKey) {
     e.preventDefault(); goTo(target + (e.key === 'ArrowRight' ? 1 : -1));
   }
 });

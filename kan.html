@@ -176,7 +176,7 @@ a{color:inherit;text-decoration:none}
   .brand{gap:9px;font-size:16px}
   .chip.off{display:none}
   .chip,.dibs{height:34px}
-  #basket{width:42px}
+  #basket,#account{width:42px}
   .dibs{font-size:13.5px;padding:0 14px}
   #pill{top:auto;bottom:calc(14px + env(safe-area-inset-bottom));translate:-50% 0;transform:translateY(200%);background:rgba(255,255,255,.55);padding:4px}
   #pill a{height:34px;display:flex;align-items:center;padding:0 15px;font-size:14px}
@@ -245,6 +245,46 @@ a{color:inherit;text-decoration:none}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
+/* ---------- account chip / cart drawer / toast ---------- */
+#account{position:relative;width:calc(44*var(--n));min-width:38px;padding:0;color:inherit}
+#account svg{width:calc(18*var(--n));min-width:15px;height:auto}
+body.dr-lock{overflow:hidden}
+#drawer{position:fixed;inset:0;z-index:110;visibility:hidden;transition:visibility 0s linear .35s;font-family:Inter,"Noto Sans Thai","Leelawadee UI",Thonburi,sans-serif}
+#drawer.open{visibility:visible;transition:none}
+.dr-bd{position:absolute;inset:0;background:rgba(20,16,14,.45);opacity:0;transition:opacity .3s}
+#drawer.open .dr-bd{opacity:1}
+.dr-panel{position:absolute;top:0;right:0;bottom:0;width:min(420px,100vw);background:var(--cream);color:var(--ink);display:flex;flex-direction:column;transform:translateX(100%);transition:transform .35s cubic-bezier(.22,.9,.24,1);outline:none;box-shadow:-8px 0 40px rgba(0,0,0,.18)}
+#drawer.open .dr-panel{transform:none}
+.dr-head{display:flex;align-items:center;justify-content:space-between;padding:18px 20px;border-bottom:1px solid rgba(0,0,0,.12)}
+.dr-head h2{margin:0;font:700 18px/1.3 Inter,"Noto Sans Thai","Leelawadee UI",Thonburi,sans-serif}
+.dr-x{width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:inherit;cursor:pointer;display:grid;place-items:center}
+.dr-x:hover{background:rgba(0,0,0,.07)}
+.dr-x svg{width:16px;height:16px}
+.dr-list{flex:1;overflow-y:auto;overscroll-behavior:contain}
+.dr-row{padding:16px 20px;border-bottom:1px solid rgba(0,0,0,.12)}
+.dr-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.dr-name{font:600 16px/1.3 Inter,"Noto Sans Thai","Leelawadee UI",Thonburi,sans-serif}
+.dr-sub{font:400 14px/1.3 Inter,"Noto Sans Thai","Leelawadee UI",Thonburi,sans-serif;opacity:.7}
+.dr-ctl{display:flex;align-items:center;gap:8px;flex:none}
+.dr-ctl button{font:600 14px/1 Inter,"Noto Sans Thai","Leelawadee UI",Thonburi,sans-serif;color:inherit;cursor:pointer}
+.dr-dec,.dr-inc{width:30px;height:30px;border:1.5px solid currentColor;border-radius:50%;background:transparent;font-size:16px!important}
+.dr-dec:disabled,.dr-inc:disabled{opacity:.3;cursor:default}
+.dr-q{min-width:22px;text-align:center;font:500 14px/1 "DM Mono",monospace}
+.dr-del{border:0;background:transparent;text-decoration:underline;padding:6px 4px;margin-left:4px}
+.dr-price{text-align:right;margin-top:6px;font:500 15px/1.2 "DM Mono",monospace}
+.dr-empty{margin:48px 20px;text-align:center;opacity:.65;font:400 16px/1.4 Inter,"Noto Sans Thai","Leelawadee UI",Thonburi,sans-serif}
+.dr-foot{padding:16px 20px calc(16px + env(safe-area-inset-bottom));border-top:1px solid rgba(0,0,0,.12)}
+.dr-pay{width:100%;height:50px;border:0;border-radius:99px;background:var(--ink);color:var(--cream);font:700 16px/1 Inter,"Noto Sans Thai","Leelawadee UI",Thonburi,sans-serif;cursor:pointer}
+.dr-pay:disabled{opacity:.35;cursor:default}
+.dr-panel :focus-visible{outline:2px solid currentColor;outline-offset:2px}
+#toast{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));z-index:115;translate:-50% 0;max-width:calc(100vw - 32px);padding:12px 20px;border-radius:99px;background:var(--ink);color:var(--cream);font:600 14px/1.3 Inter,"Noto Sans Thai","Leelawadee UI",Thonburi,sans-serif;opacity:0;pointer-events:none;transition:opacity .3s}
+#toast.on{opacity:1}
+.card .add:disabled{width:auto;padding:0 14px;border-radius:99px;font:700 13px/1 Inter,"Noto Sans Thai","Leelawadee UI",Thonburi,sans-serif;background:rgba(0,0,0,.45);cursor:default}
+.card .add:disabled:hover{scale:1}
+.th:disabled{opacity:.4;cursor:not-allowed}
+.th:disabled:hover .sq{translate:none}
+@media (max-width:767px){.dr-panel{width:100vw}}
+@media (prefers-reduced-motion:reduce){.dr-panel,.dr-bd,#toast{transition:none!important}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
@@ -263,6 +303,9 @@ a{color:inherit;text-decoration:none}
   </a>
   <div class="right">
     <span class="chip off">% OFF</span>
+    <a class="chip" id="account" href="/orders" aria-label="คำสั่งซื้อของฉัน">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="6.5" r="3.2"/><path d="M3.8 17c.5-3.4 3-5.3 6.2-5.3s5.7 1.9 6.2 5.3"/></svg>
+    </a>
     <button class="chip" id="basket" type="button" aria-label="Cart">
       <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3.5 7h13l-1.2 9.2a1.5 1.5 0 0 1-1.5 1.3H6.2a1.5 1.5 0 0 1-1.5-1.3z"/><path d="M7 7V5.5a3 3 0 0 1 6 0V7"/></svg>
       <span id="badge">0</span>
@@ -324,8 +367,366 @@ a{color:inherit;text-decoration:none}
 </section>
 </main>
 
+<div id="drawer" aria-hidden="true">
+  <div class="dr-bd"></div>
+  <section class="dr-panel" role="dialog" aria-modal="true" aria-labelledby="dr-title" tabindex="-1">
+    <div class="dr-head"><h2 id="dr-title">ตะกร้าของคุณ</h2><button class="dr-x" type="button" aria-label="ปิด"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button></div>
+    <div class="dr-list"></div>
+    <div class="dr-foot"><button class="dr-pay" type="button">ชำระเงิน</button></div>
+  </section>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
 <script type="module">
 import * as THREE from 'three';
+const __mod_cart_0 = (() => {
+const CART_KEY = 'kan_cart_v1';
+const MAX_QTY = 99;
+
+const clamp = (n) => Math.min(MAX_QTY, Math.max(1, Math.trunc(Number(n)) || 1));
+
+function validLine(l) {
+  if (!l || typeof l !== 'object') return null;
+  const qty = Number(l.qty);
+  if (!Number.isInteger(qty) || qty < 1) return null;
+  if (l.kind === 'product' && typeof l.slug === 'string' && l.slug) {
+    return { kind: 'product', slug: l.slug, qty: clamp(qty) };
+  }
+  if (l.kind === 'bundle' && typeof l.bundle === 'string' && l.bundle
+      && Array.isArray(l.picks) && l.picks.every((p) => typeof p === 'string' && p)) {
+    return { kind: 'bundle', bundle: l.bundle, picks: l.picks.slice(), qty: clamp(qty) };
+  }
+  return null;
+}
+
+function read(storage) {
+  try {
+    const raw = storage.getItem(CART_KEY);
+    if (!raw) return [];
+    const data = JSON.parse(raw);
+    if (!data || !Array.isArray(data.lines)) return [];
+    return data.lines.map(validLine).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function createCart(storage = globalThis.localStorage) {
+  let items = read(storage);
+  const subs = new Set();
+
+  function commit() {
+    try { storage.setItem(CART_KEY, JSON.stringify({ lines: items })); } catch { /* quota/private mode: keep in memory */ }
+    subs.forEach((fn) => fn());
+  }
+
+  return {
+    lines: () => items.map((l) => (l.kind === 'bundle' ? { ...l, picks: l.picks.slice() } : { ...l })),
+    addProduct(slug, qty = 1) {
+      const line = items.find((l) => l.kind === 'product' && l.slug === slug);
+      if (line) line.qty = clamp(line.qty + qty);
+      else items.push({ kind: 'product', slug, qty: clamp(qty) });
+      commit();
+    },
+    addBundle(bundle, picks) {
+      const line = items.find((l) => l.kind === 'bundle' && l.bundle === bundle
+        && l.picks.length === picks.length && l.picks.every((p, i) => p === picks[i]));
+      if (line) line.qty = clamp(line.qty + 1);
+      else items.push({ kind: 'bundle', bundle, picks: picks.slice(), qty: 1 });
+      commit();
+    },
+    setQty(index, qty) {
+      if (!items[index]) return;
+      if (Number(qty) <= 0) items.splice(index, 1);
+      else items[index].qty = clamp(qty);
+      commit();
+    },
+    remove(index) {
+      if (!items[index]) return;
+      items.splice(index, 1);
+      commit();
+    },
+    clear() {
+      items = [];
+      commit();
+    },
+    count: () => items.reduce((n, l) => n + l.qty, 0),
+    onChange(fn) {
+      subs.add(fn);
+      return () => { subs.delete(fn); };
+    },
+    reload() {
+      items = read(storage);
+      subs.forEach((fn) => fn());
+    },
+  };
+}
+
+return { CART_KEY, MAX_QTY, createCart };
+})();
+const __mod_api_1 = (() => {
+class ApiError extends Error {
+  constructor(status, code, message) {
+    super(message || code);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function createApi(fetchFn = globalThis.fetch) {
+  return async function api(path, { method = 'GET', body } = {}) {
+    const init = { method, credentials: 'same-origin', headers: {} };
+    if (body !== undefined) {
+      init.headers['content-type'] = 'application/json';
+      init.body = JSON.stringify(body);
+    }
+    let res;
+    try {
+      res = await fetchFn('/api' + path, init);
+    } catch {
+      throw new ApiError(0, 'network');
+    }
+    if (res.status === 204) return null;
+    let data = null;
+    try { data = await res.json(); } catch { /* non-JSON body */ }
+    if (!res.ok) {
+      const e = data && data.error;
+      throw new ApiError(res.status, (e && e.code) || 'http_' + res.status, e && e.message);
+    }
+    return data;
+  };
+}
+
+function loginUrl(redirectPath) {
+  return '/api/auth/line/login?redirect=' + encodeURIComponent(redirectPath);
+}
+
+const TEXTS = {
+  out_of_stock: 'สินค้าบางรายการหมด',
+  cart_empty: 'ตะกร้ายังว่าง',
+  product_inactive: 'สินค้าบางรายการไม่มีจำหน่ายแล้ว',
+  bundle_incomplete: 'เลือกรสให้ครบ 3 ถุงก่อน',
+  qty_too_large: 'จำนวนมากเกินไป',
+  order_not_payable: 'คำสั่งซื้อนี้ชำระเงินไม่ได้แล้ว',
+  payment_window_closing: 'ใกล้หมดเวลาชำระ กรุณาสั่งซื้อใหม่',
+  unauthenticated: 'กรุณาเข้าสู่ระบบ',
+  network: 'เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง',
+  upstream_unavailable: 'เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง',
+};
+
+function errorText(err) {
+  return (err && Object.hasOwn(TEXTS, err.code) && TEXTS[err.code]) || 'เกิดข้อผิดพลาด ลองใหม่อีกครั้ง';
+}
+
+return { ApiError, createApi, loginUrl, errorText };
+})();
+const __mod_money_2 = (() => {
+const NF = new Intl.NumberFormat('en-US');
+
+function formatBaht(satang) {
+  const whole = Math.trunc(satang / 100);
+  const frac = Math.abs(satang % 100);
+  const sign = satang < 0 && whole === 0 ? '-' : '';
+  const body = NF.format(whole);
+  return '฿' + sign + body + (frac ? '.' + String(frac).padStart(2, '0') : '');
+}
+
+return { formatBaht };
+})();
+const __mod_catalog_3 = (() => {
+const P = (name) => ({ id: null, name, price_satang: 39000, in_stock: true });
+
+const FALLBACK_CATALOG = {
+  live: false,
+  products: {
+    'light-roast': P('Light Roast'),
+    'medium-roast': P('Medium Roast'),
+    'dark-roast': P('Dark Roast'),
+  },
+  bundle: { slug: '3-pack', price_satang: 105000, pick_count: 3 },
+};
+
+function catalogFromApi(products, bundle) {
+  const list = Array.isArray(products) ? products : (products && products.products) || [];
+  const map = {};
+  for (const p of list) {
+    map[p.slug] = { id: p.id, name: p.name, price_satang: p.price_satang, in_stock: !!p.in_stock };
+  }
+  return {
+    live: true,
+    products: map,
+    bundle: bundle ? { slug: bundle.slug, price_satang: bundle.price_satang, pick_count: bundle.pick_count } : null,
+  };
+}
+
+async function loadCatalog(api) {
+  let products;
+  try {
+    products = await api('/products');
+  } catch {
+    return structuredClone(FALLBACK_CATALOG);
+  }
+  // A missing/deactivated bundle must not take the live catalog down with it.
+  let bundle = null;
+  try {
+    bundle = await api('/bundles/3-pack');
+  } catch { /* bundle stays null */ }
+  return catalogFromApi(products, bundle);
+}
+
+function pickNames(picks, catalog) {
+  return picks
+    .map((slug) => {
+      const p = catalog.products[slug];
+      return p ? p.name.replace(/ Roast$/, '') : slug;
+    })
+    .join(' · ');
+}
+
+return { FALLBACK_CATALOG, catalogFromApi, loadCatalog, pickNames };
+})();
+const __mod_drawer_4 = (() => {
+const { MAX_QTY } = __mod_cart_0;
+const { formatBaht } = __mod_money_2;
+const { pickNames } = __mod_catalog_3;
+
+function drawerRows(lines, catalog) {
+  return lines.map((l, index) => {
+    let title, sub = null, unit = null;
+    if (l.kind === 'bundle') {
+      title = 'ชุด 3 ถุง';
+      sub = pickNames(l.picks, catalog);
+      unit = catalog.bundle && l.bundle === catalog.bundle.slug ? catalog.bundle.price_satang : null;
+    } else {
+      const p = catalog.products[l.slug];
+      title = p ? p.name : l.slug;
+      unit = p ? p.price_satang : null;
+    }
+    return {
+      index, title, sub, qty: l.qty,
+      price: unit == null ? '—' : formatBaht(unit * l.qty),
+      canDec: l.qty > 1,
+      canInc: l.qty < MAX_QTY,
+    };
+  });
+}
+
+const DRAWER_FOCUSABLE = 'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
+
+function mountDrawer({ root, cart, getCatalog }) {
+  const panel = root.querySelector('.dr-panel');
+  const list = root.querySelector('.dr-list');
+  const pay = root.querySelector('.dr-pay');
+  const closeBtn = root.querySelector('.dr-x');
+  const opener = document.getElementById('basket');
+  let isOpen = false;
+
+  const mk = (tag, cls, text) => {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text != null) el.textContent = text;
+    return el;
+  };
+  const ctrl = (r) => {
+    const box = mk('div', 'dr-ctl');
+    const dec = mk('button', 'dr-dec', '−'); dec.type = 'button'; dec.dataset.act = 'dec'; dec.disabled = !r.canDec;
+    dec.setAttribute('aria-label', 'ลดจำนวน ' + r.title);
+    const q = mk('span', 'dr-q', String(r.qty));
+    const inc = mk('button', 'dr-inc', '+'); inc.type = 'button'; inc.dataset.act = 'inc'; inc.disabled = !r.canInc;
+    inc.setAttribute('aria-label', 'เพิ่มจำนวน ' + r.title);
+    const del = mk('button', 'dr-del', 'ลบ'); del.type = 'button'; del.dataset.act = 'del';
+    del.setAttribute('aria-label', 'ลบ ' + r.title);
+    box.append(dec, q, inc, del);
+    return box;
+  };
+
+  function render() {
+    const rows = drawerRows(cart.lines(), getCatalog());
+    const prev = document.activeElement;
+    const keep = prev && list.contains(prev) && prev.dataset.act
+      ? { i: prev.closest('.dr-row').dataset.i, act: prev.dataset.act } : null;
+    list.textContent = '';
+    if (!rows.length) {
+      list.append(mk('p', 'dr-empty', 'ตะกร้ายังว่าง'));
+    }
+    for (const r of rows) {
+      const row = mk('div', 'dr-row'); row.dataset.i = String(r.index);
+      if (r.sub == null) {
+        const top = mk('div', 'dr-top');
+        top.append(mk('span', 'dr-name', r.title), ctrl(r));
+        row.append(top);
+      } else {
+        row.append(mk('div', 'dr-name', r.title));
+        const top = mk('div', 'dr-top');
+        top.append(mk('span', 'dr-sub', r.sub), ctrl(r));
+        row.append(top);
+      }
+      row.append(mk('div', 'dr-price', r.price));
+      list.append(row);
+    }
+    pay.disabled = rows.length === 0;
+    if (keep) {
+      const again = list.querySelector(`.dr-row[data-i="${keep.i}"] [data-act="${keep.act}"]:not([disabled])`)
+        || list.querySelector('[data-act]:not([disabled])');
+      (again || closeBtn).focus();
+    }
+  }
+
+  function open() {
+    if (isOpen) return;
+    isOpen = true;
+    render();
+    root.classList.add('open');
+    root.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('dr-lock');
+    panel.focus();
+  }
+  function close() {
+    if (!isOpen) return;
+    isOpen = false;
+    root.classList.remove('open');
+    root.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('dr-lock');
+    if (opener) opener.focus();
+  }
+
+  list.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b || b.disabled) return;
+    const i = Number(b.closest('.dr-row').dataset.i);
+    const line = cart.lines()[i];
+    if (!line) return;
+    if (b.dataset.act === 'del') cart.remove(i);
+    else if (b.dataset.act === 'dec') cart.setQty(i, line.qty - 1);
+    else if (b.dataset.act === 'inc') cart.setQty(i, line.qty + 1);
+  });
+  closeBtn.addEventListener('click', close);
+  root.querySelector('.dr-bd').addEventListener('click', close);
+  pay.addEventListener('click', () => { if (!pay.disabled) location.href = '/checkout'; });
+  root.addEventListener('keydown', (e) => {
+    if (!isOpen) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+    if (e.key !== 'Tab') return;
+    const els = [...panel.querySelectorAll(DRAWER_FOCUSABLE)];
+    if (!els.length) { e.preventDefault(); panel.focus(); return; }
+    const first = els[0], last = els[els.length - 1], cur = document.activeElement;
+    if (e.shiftKey && (cur === first || cur === panel)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && cur === last) { e.preventDefault(); first.focus(); }
+    else if (!panel.contains(cur)) { e.preventDefault(); first.focus(); }
+  });
+  cart.onChange(() => { if (isOpen) render(); });
+
+  return { open, close, render };
+}
+
+return { drawerRows, mountDrawer };
+})();
+const { createCart, CART_KEY } = __mod_cart_0;
+const { createApi } = __mod_api_1;
+const { formatBaht } = __mod_money_2;
+const { loadCatalog, FALLBACK_CATALOG } = __mod_catalog_3;
+const { mountDrawer } = __mod_drawer_4;
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 /* ================= data ================= */
@@ -334,11 +735,11 @@ const SHEET_URL = 'data:image/webp;base64,UklGRuSMAgBXRUJQVlA4WAoAAAAQAAAA3wcAWg
 const SW = 2016, SH = 1371;
 /* Edit names, colours, tasting notes and back-label copy here. */
 const FL = [
-  { name: 'Light Roast',  box: [24, 24, 640, 591],   col: '#a9b48e', accent: '#7d9159', bit: 0,
+  { name: 'Light Roast',  slug: 'light-roast',  box: [24, 24, 640, 591],   col: '#a9b48e', accent: '#7d9159', bit: 0,
     notes: 'Jasmine • Citrus • Honey', body: 'bright acidity, a clean body and floral, citrus notes.' },
-  { name: 'Medium Roast', box: [688, 24, 640, 591],  col: '#d8b672', accent: '#d9a94e', bit: 1,
+  { name: 'Medium Roast', slug: 'medium-roast', box: [688, 24, 640, 591],  col: '#d8b672', accent: '#d9a94e', bit: 1,
     notes: 'Caramel • Milk chocolate • Almond', body: 'a balanced body, gentle sweetness and caramel notes.' },
-  { name: 'Dark Roast',   box: [1352, 24, 640, 591], col: '#c47a74', accent: '#b02a35', bit: 2,
+  { name: 'Dark Roast',   slug: 'dark-roast',   box: [1352, 24, 640, 591], col: '#c47a74', accent: '#b02a35', bit: 2,
     notes: 'Dark chocolate • Caramel • Roasted nuts', body: 'a rich body, low acidity and deep chocolatey notes.' },
 ];
 const N = FL.length;
@@ -417,7 +818,7 @@ let reveal = null, lastInteract = 0, autoOn = !RM;
 let heroU = 1, heroSpread = 1, arcCx = 0, arcCy = 0, heroRatio = 1;
 let step = 0, flip = { ang: 0, from: 0, to: 0, start: 0, dur: 1 };
 let p1 = 0, p3 = 0, q = 0, poke = null, stripCentered = false, navAct = -1;
-let cart = 0;
+let cart = 0; /* badge count shown (the cart itself lives in `store`) */
 const ss = { on: false, cur: 0, target: 0 };
 
 /* ================= hero: bits ================= */
@@ -844,7 +1245,8 @@ const cards = FL.map((f, i) => {
   el.addEventListener('pointerup', () => { c.press = false; apply(); });
   el.addEventListener('pointercancel', () => { c.press = false; apply(); });
   el.addEventListener('click', e => {
-    if (e.target.closest('.add')) { fly([pk], () => setCart(cart + 1)); return; }
+    const addBtn = e.target.closest('.add');
+    if (addBtn) { if (!addBtn.disabled) { const slug = f.slug; fly([pk], () => store.addProduct(slug)); } return; }
     const r = pk.getBoundingClientRect();
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
     if (RM) return;
@@ -866,10 +1268,12 @@ function pokeScale(now, f) {
 /* ================= cart / fly ================= */
 function bump() { if (!RM) basket.animate([{ scale: 1 }, { scale: 1.18 }, { scale: 1 }], { duration: 320, easing: 'ease-out' }); }
 function setCart(n) {
+  const up = n > cart, was = badge.classList.contains('on');
   cart = n; badge.textContent = n;
-  if (n <= 0) return;
-  if (!badge.classList.contains('on')) {
-    badge.classList.add('on');
+  if (n <= 0) { badge.classList.remove('on'); return; }
+  badge.classList.add('on');
+  if (!up) return;
+  if (!was) {
     if (!RM) badge.animate([{ scale: 0 }, { scale: 1.5, offset: .55 }, { scale: 1 }], { duration: 350, easing: 'ease-out' });
   } else if (!RM) badge.animate([{ scale: 1.5 }, { scale: 1 }], { duration: 350, easing: 'cubic-bezier(.34,1.56,.64,1)' });
 }
@@ -929,10 +1333,11 @@ function renderPack(changed = -1) {
   });
   if (buyDone) return;
   const left = pack.filter(v => v == null).length;
-  buy.disabled = left > 0;
+  buy.disabled = left > 0 || !catalog.bundle;
   buyLbl.textContent = left ? `Pick ${left} more` : 'Add to cart';
 }
 function addFl(f) {
+  if (!inStock(f)) return;
   const i = pack.indexOf(null); if (i < 0) return;
   pack[i] = f; renderPack(i);
   glow.style.setProperty('--g', rgba(FL[f].col, .72));
@@ -941,7 +1346,8 @@ function addFl(f) {
 buy.addEventListener('click', () => {
   if (pack.includes(null) || buyDone) return;
   touched = true;
-  fly(slots.map(s => s.sb), () => setCart(cart + 1));
+  const picks = pack.map(i => FL[i].slug);
+  fly(slots.map(s => s.sb), () => store.addBundle('3-pack', picks));
   setTimeout(() => {
     pack = [null, null, null]; buyDone = true; renderPack();
     buy.classList.add('done'); buyLbl.textContent = 'Added to cart';
@@ -949,6 +1355,48 @@ buy.addEventListener('click', () => {
   }, 60);
 });
 renderPack();
+
+/* ================= store: cart, catalog, drawer ================= */
+const store = createCart();
+let catalog = structuredClone(FALLBACK_CATALOG);
+const inStock = f => { const p = catalog.products[FL[f].slug]; return !p || p.in_stock !== false; };
+function applyCatalog() {
+  FL.forEach(f => { const p = catalog.products[f.slug]; if (p && p.name) f.name = p.name; });
+  cards.forEach((c, i) => {
+    const add = $('.add', c.el), ok = inStock(i);
+    add.disabled = !ok;
+    if (ok) add.innerHTML = PLUS; else add.textContent = 'หมด';
+    add.setAttribute('aria-label', ok ? `Add a bag of ${FL[i].name} to the cart` : `${FL[i].name} is out of stock`);
+  });
+  thumbs.forEach((t, i) => {
+    t.disabled = !inStock(i);
+    const nm = FL[i].name;
+    t.setAttribute('aria-label', `Add ${nm} to the pack`);
+    $('.lb', t).textContent = nm;
+  });
+  cards.forEach((c, i) => $('.pk', c.el).setAttribute('aria-label', `${FL[i].name} bar`));
+  pack = pack.map(v => (v != null && !inStock(v) ? null : v));
+  if (catalog.bundle) $('#buy .pr').textContent = formatBaht(catalog.bundle.price_satang);
+  else $('#buy .pr').textContent = '—';
+  renderPack();
+}
+const drawer = mountDrawer({ root: $('#drawer'), cart: store, getCatalog: () => catalog });
+basket.addEventListener('click', () => drawer.open());
+store.onChange(() => setCart(store.count()));
+cart = store.count(); badge.textContent = cart; badge.classList.toggle('on', cart > 0);
+addEventListener('storage', e => { if (e.key === null || e.key === CART_KEY) store.reload(); });
+loadCatalog(createApi()).then(c => { catalog = c; applyCatalog(); drawer.render(); });
+{
+  const toast = $('#toast'); let tt = 0;
+  const say = msg => { toast.textContent = msg; toast.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => toast.classList.remove('on'), 4000); };
+  const qs = new URLSearchParams(location.search);
+  const MSG = { failed: 'เข้าสู่ระบบไม่สำเร็จ ลองอีกครั้ง', cancelled: 'ยกเลิกการเข้าสู่ระบบ' };
+  let dirty = false;
+  if (MSG[qs.get('login')]) { say(MSG[qs.get('login')]); qs.delete('login'); dirty = true; }
+  else if (qs.has('login')) { qs.delete('login'); dirty = true; }
+  if (qs.get('cart') === 'open') { drawer.open(); qs.delete('cart'); dirty = true; }
+  if (dirty) { const q = qs.toString(); history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash); }
+}
 
 /* ================= reveals on scroll ================= */
 const once = (el, thr, fn) => { const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); fn(); } }, { threshold: thr }); io.observe(el); };
@@ -984,7 +1432,7 @@ function smoothTo(y) {
   ss.target = y; ss.on = true;
 }
 addEventListener('wheel', e => {
-  if (e.ctrlKey || RM || COARSE || body.classList.contains('locked')) return;
+  if (e.ctrlKey || RM || COARSE || body.classList.contains('locked') || body.classList.contains('dr-lock')) return;
   if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
   e.preventDefault();
   let d = e.deltaY; if (e.deltaMode === 1) d *= 40; else if (e.deltaMode === 2) d *= innerHeight;
@@ -1042,7 +1490,7 @@ autoBtn.addEventListener('click', () => { autoOn = !autoOn; autoBtn.setAttribute
 if (!autoOn) autoBtn.setAttribute('aria-pressed', 'false');
 addEventListener('keydown', e => {
   ss.on = false;
-  if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && entered && heroRatio >= .5 && !e.altKey && !e.metaKey && !e.ctrlKey) {
+  if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && entered && !body.classList.contains('dr-lock') && heroRatio >= .5 && !e.altKey && !e.metaKey && !e.ctrlKey) {
     e.preventDefault(); goTo(target + (e.key === 'ArrowRight' ? 1 : -1));
   }
 });

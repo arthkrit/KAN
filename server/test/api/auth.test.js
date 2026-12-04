@@ -230,3 +230,20 @@ test('forged unsigned kan_oauth cookie is rejected', async () => {
     assert.equal((await pool.query('select count(*)::int as n from users')).rows[0].n, 0);
   });
 });
+
+test('trustProxy: session ip comes from x-forwarded-for only when enabled', async () => {
+  for (const [trustProxy, expected] of [[true, '203.0.113.9'], [false, '127.0.0.1']]) {
+    await withApi(async ({ app, pool }) => {
+      const { state, oauth } = await startLogin(app);
+      const res = await app.inject({
+        method: 'GET',
+        url: `/auth/line/callback?code=abc&state=${encodeURIComponent(state)}`,
+        headers: { cookie: oauth, 'x-forwarded-for': '203.0.113.9' },
+      });
+      assert.equal(res.statusCode, 302);
+      const { rows } = await pool.query('select host(ip) as ip from sessions');
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].ip, expected);
+    }, { config: { trustProxy } });
+  }
+});

@@ -47,6 +47,7 @@ Decided by the user: LINE Login **on the web** (not LIFF); payment provider **Om
 | `APP_ORIGIN` | `http://localhost:5179` | Storefront origin: CORS allow-origin, Origin check, post-login redirect base |
 | `API_BASE_URL` | `http://localhost:3000` | Used to build `LINE_CALLBACK_URL` default and Omise `return_uri` |
 | `COOKIE_SECURE` | `false` | `true` in production (HTTPS) |
+| `TRUST_PROXY` | `false` | `true` behind a reverse proxy (Cloudflare): `req.ip` (stored on sessions) honours `x-forwarded-for` |
 | `SESSION_TTL_DAYS` | `30` | Session lifetime |
 | `LINE_CHANNEL_ID` / `LINE_CHANNEL_SECRET` | — (required) | LINE Login channel |
 | `LINE_CALLBACK_URL` | `${API_BASE_URL}/auth/line/callback` | Must be registered in LINE Developers Console |
@@ -106,13 +107,13 @@ Another user's address id → 404.
 | DELETE | `/cart` | Empty the cart |
 
 Bundle validation (422): `picks.length = pick_count`; every pick ∈ `bundle_options`; no repeats if `allow_duplicates = false`; bundle and picks active.
-Priced view: `{ items: [{ id, kind: 'product'|'bundle', name, qty, unit_price_satang, line_total_satang, picks?: [{ product_id, name, qty }] }], subtotal_satang, discount_satang (0), shipping_satang, total_satang, warnings: [...] }`. Prices are read live from `products`/`bundles`; inactive or out-of-stock items appear with a warning instead of failing the GET.
+Priced view: `{ items: [{ id, kind: 'product'|'bundle', product_id? (product lines), name, qty, unit_price_satang, line_total_satang, picks?: [{ product_id, name, qty }] }], subtotal_satang, discount_satang (0), shipping_satang, total_satang, warnings: [...] }`. Prices are read live from `products`/`bundles`; inactive or out-of-stock items appear with a warning instead of failing the GET.
 
 ### Checkout and orders (auth)
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/checkout` | `{ address_id, customer_note? }`. One transaction: lock the user's cart (`select … for update`), re-price, 422 if empty / inactive / bag count > `stock_qty` (soft check, stock not reserved), generate `order_no`, insert `orders` (`ship_*` copied from the address), `order_items` (bundle line priced, children at 0), `order_status_history` (`null → pending_payment`), empty the cart. Returns the order. |
-| GET | `/orders` | Newest first, summary fields |
+| GET | `/orders` | Newest first, summary fields (incl. `carrier`, `tracking_no`, `cancelled_at`, nullable) |
 | GET | `/orders/:order_no` | Full order with items, payments (`method, status, created_at`) and history. The customer view shows history as status changes only (`from_status, to_status, created_at`) — notes and `changed_by` are internal and appear only in the admin view. Another user's order → 404. |
 | POST | `/orders/:order_no/pay` | See Payments. |
 | POST | `/orders/:order_no/cancel` | Only from `pending_payment` (conditional update) → `cancelled`; else 409 `order_not_payable`. In the same transaction the order's still-`pending` payments are marked `expired` (the Omise charge itself is not expired; known gap). Customer responses expose `order_no`, never the internal `orders.id`. |
