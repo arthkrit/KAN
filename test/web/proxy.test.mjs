@@ -71,3 +71,26 @@ test('502 when upstream throws', async () => {
   assert.equal(res.status, 502);
   assert.equal((await res.json()).error.code, 'upstream_unavailable');
 });
+
+test('drops hop-by-hop request headers', async () => {
+  const f = fakeFetch();
+  const req = new Request('https://kan.pages.dev/api/me', { headers: { connection: 'keep-alive', 'keep-alive': 'timeout=5', te: 'trailers', upgrade: 'x', 'proxy-connection': 'keep-alive', 'x-keep': '1' } });
+  await proxy(req, 'https://api.test', f);
+  const h = new Headers(f.calls[0].init.headers);
+  for (const n of ['connection', 'keep-alive', 'te', 'upgrade', 'proxy-connection', 'transfer-encoding', 'expect', 'trailer']) assert.equal(h.get(n), null, n);
+  assert.equal(h.get('x-keep'), '1');
+});
+
+test('only strips the /api path segment', async () => {
+  const f = fakeFetch();
+  await proxy(new Request('https://kan.pages.dev/apixyz'), 'https://api.test', f);
+  assert.equal(String(f.calls[0].url), 'https://api.test/apixyz');
+});
+
+test('502 when apiOrigin is missing', async () => {
+  const f = fakeFetch();
+  const res = await proxy(new Request('https://kan.pages.dev/api/me'), undefined, f);
+  assert.equal(res.status, 502);
+  assert.equal((await res.json()).error.code, 'upstream_unavailable');
+  assert.equal(f.calls.length, 0);
+});

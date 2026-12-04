@@ -62,7 +62,12 @@ function createDevServer({ root, apiOrigin }) {
         'content-type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream',
         'cache-control': 'no-store',
       });
-      fs.createReadStream(file).pipe(res);
+      const rs = fs.createReadStream(file);
+      rs.on('error', () => {
+        if (!res.headersSent) { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('Not found'); }
+        else res.destroy();
+      });
+      rs.pipe(res);
     } catch (e) {
       if (!res.headersSent) res.writeHead(500, { 'content-type': 'text/plain' });
       res.end('Internal error');
@@ -74,7 +79,7 @@ module.exports = { resolveStatic, createDevServer };
 
 if (require.main === module) {
   const apiOrigin = process.env.API_ORIGIN || 'http://localhost:3000';
-  const port = +process.env.PORT || 5179;
+  const port = 5179;
   createDevServer({ root: path.join(__dirname, '..', 'site'), apiOrigin }).listen(port, () => {
     console.log(`dev server http://localhost:${port} -> /api => ${apiOrigin}`);
   });
