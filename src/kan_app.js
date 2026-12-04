@@ -610,7 +610,7 @@ function renderPack(changed = -1) {
   });
   if (buyDone) return;
   const left = pack.filter(v => v == null).length;
-  buy.disabled = left > 0;
+  buy.disabled = left > 0 || !catalog.bundle;
   buyLbl.textContent = left ? `Pick ${left} more` : 'Add to cart';
 }
 function addFl(f) {
@@ -653,7 +653,8 @@ function applyCatalog() {
   });
   cards.forEach((c, i) => $('.pk', c.el).setAttribute('aria-label', `${FL[i].name} bar`));
   pack = pack.map(v => (v != null && !inStock(v) ? null : v));
-  $('#buy .pr').textContent = formatBaht(catalog.bundle.price_satang);
+  if (catalog.bundle) $('#buy .pr').textContent = formatBaht(catalog.bundle.price_satang);
+  else $('#buy .pr').textContent = '—';
   renderPack();
 }
 const drawer = mountDrawer({ root: $('#drawer'), cart: store, getCatalog: () => catalog });

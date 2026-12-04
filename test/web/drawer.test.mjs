@@ -32,3 +32,8 @@ test('unknown slug', () => {
   assert.equal(r.title, 'old-roast');
   assert.equal(r.price, '—');
 });
+
+test('bundle price is a dash when the bundle is unavailable', () => {
+  const [r] = drawerRows([{ kind: 'bundle', bundle: '3-pack', picks: ['light-roast', 'medium-roast', 'dark-roast'], qty: 1 }], { ...cat, bundle: null });
+  assert.equal(r.price, '—');
+});

@@ -556,17 +556,23 @@ function catalogFromApi(products, bundle) {
   return {
     live: true,
     products: map,
-    bundle: { slug: bundle.slug, price_satang: bundle.price_satang, pick_count: bundle.pick_count },
+    bundle: bundle ? { slug: bundle.slug, price_satang: bundle.price_satang, pick_count: bundle.pick_count } : null,
   };
 }
 
 async function loadCatalog(api) {
+  let products;
   try {
-    const [products, bundle] = await Promise.all([api('/products'), api('/bundles/3-pack')]);
-    return catalogFromApi(products, bundle);
+    products = await api('/products');
   } catch {
     return structuredClone(FALLBACK_CATALOG);
   }
+  // A missing/deactivated bundle must not take the live catalog down with it.
+  let bundle = null;
+  try {
+    bundle = await api('/bundles/3-pack');
+  } catch { /* bundle stays null */ }
+  return catalogFromApi(products, bundle);
 }
 
 function pickNames(picks, catalog) {
@@ -1327,7 +1333,7 @@ function renderPack(changed = -1) {
   });
   if (buyDone) return;
   const left = pack.filter(v => v == null).length;
-  buy.disabled = left > 0;
+  buy.disabled = left > 0 || !catalog.bundle;
   buyLbl.textContent = left ? `Pick ${left} more` : 'Add to cart';
 }
 function addFl(f) {
@@ -1370,7 +1376,8 @@ function applyCatalog() {
   });
   cards.forEach((c, i) => $('.pk', c.el).setAttribute('aria-label', `${FL[i].name} bar`));
   pack = pack.map(v => (v != null && !inStock(v) ? null : v));
-  $('#buy .pr').textContent = formatBaht(catalog.bundle.price_satang);
+  if (catalog.bundle) $('#buy .pr').textContent = formatBaht(catalog.bundle.price_satang);
+  else $('#buy .pr').textContent = '—';
   renderPack();
 }
 const drawer = mountDrawer({ root: $('#drawer'), cart: store, getCatalog: () => catalog });

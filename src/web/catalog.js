@@ -19,17 +19,23 @@ export function catalogFromApi(products, bundle) {
   return {
     live: true,
     products: map,
-    bundle: { slug: bundle.slug, price_satang: bundle.price_satang, pick_count: bundle.pick_count },
+    bundle: bundle ? { slug: bundle.slug, price_satang: bundle.price_satang, pick_count: bundle.pick_count } : null,
   };
 }
 
 export async function loadCatalog(api) {
+  let products;
   try {
-    const [products, bundle] = await Promise.all([api('/products'), api('/bundles/3-pack')]);
-    return catalogFromApi(products, bundle);
+    products = await api('/products');
   } catch {
     return structuredClone(FALLBACK_CATALOG);
   }
+  // A missing/deactivated bundle must not take the live catalog down with it.
+  let bundle = null;
+  try {
+    bundle = await api('/bundles/3-pack');
+  } catch { /* bundle stays null */ }
+  return catalogFromApi(products, bundle);
 }
 
 export function pickNames(picks, catalog) {

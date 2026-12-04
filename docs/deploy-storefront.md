@@ -66,6 +66,9 @@ curl -X POST http://localhost:3000/webhooks/omise \
 
 หน้า checkout จะเปลี่ยนเป็นหน้าขอบคุณ และ `/orders` แสดงสถานะ "ชำระแล้ว"
 
+หมายเหตุ: เปิดหน้าเว็บบนเครื่องด้วย `http://localhost:5179` เท่านั้น ห้ามใช้ `127.0.0.1` (การตรวจ Origin จะตอบ 403)
+ป้าย "หมดเวลาชำระ" ของหน้าเว็บ (`src/web/status.js`) สมมติว่า `ORDER_PAYMENT_TTL_MIN=30` ถ้าเปลี่ยนค่านี้ต้องแก้ทั้งสองที่พร้อมกัน
+
 ## 2. ขึ้นระบบจริง
 
 ### 2.1 Cloudflare Pages (หน้าเว็บ + proxy)
@@ -97,6 +100,7 @@ OMISE_SECRET_KEY=<...>
 
 - ใช้ **live keys** ของ Omise เฉพาะตอน go-live จริง ก่อนหน้านั้นใช้ test keys
 - LINE Login channel: Callback URL = `https://<name>.pages.dev/api/auth/line/callback`
+- เมื่อ `TRUST_PROXY=true` API host ยังถูกเรียกตรงได้ (จำเป็นสำหรับ Omise webhook) ผู้เรียกตรงจึงปลอม `x-forwarded-for` ได้ (กระทบเฉพาะ IP ใน session log) ถ้าต้องการ ให้จำกัด host ให้รับเฉพาะ IP ของ Cloudflare
 - Omise webhook (Dashboard > Webhooks): ชี้ตรงไปที่ API host ไม่ผ่าน Pages: `https://<API host>/webhooks/omise`
 
 ## 3. ตรวจสอบหลังขึ้นระบบ
@@ -107,4 +111,5 @@ OMISE_SECRET_KEY=<...>
 - [ ] cookie ล็อกอินถูกตั้ง (เช็คใน DevTools ว่า Secure) และรีเฟรชแล้วยังล็อกอินอยู่
 - [ ] สร้างออเดอร์ PromptPay (ใช้ test keys ก่อน) ได้ QR
 - [ ] หลังจ่าย Omise ส่ง webhook สำเร็จ (ดูใน Omise dashboard) หน้า checkout เป็นหน้าขอบคุณ และ `/orders` แสดง "ชำระแล้ว"
+- [ ] เปิด `https://<name>.pages.dev/orders/KAN-…` ตรง ๆ: URL ต้องคงอยู่และแสดงรายละเอียดออเดอร์ ถ้า Pages redirect หรือแสดงหน้ารายการ ให้แก้กฎใน `site/_redirects` (ที่ `src/kan_build.js`) เป็น `/orders/*   /orders   200` (พร้อมแก้ `test/web/build.test.mjs` และบรรทัดใน spec)
 - [ ] สลับเป็น live keys เฉพาะเมื่อทุกข้อบนผ่าน แล้วทดสอบสั่งซื้อจริงยอดเล็ก 1 ครั้ง

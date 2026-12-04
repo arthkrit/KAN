@@ -176,3 +176,15 @@ test('bundle with duplicate picks posts repeated ids; stock warning hits the bun
   };
   assert.deepEqual(warningsByLine(priced).get(7), ['Light Roast เหลือไม่พอ']);
 });
+
+test('bundle line is dropped and reported when catalog.bundle is null', async () => {
+  const cart = createCart(fakeStorage());
+  cart.addBundle('3-pack', ['light-roast', 'medium-roast', 'dark-roast'], 1);
+  cart.addProduct('light-roast', 1);
+  const api = fakeApi();
+  const { dropped } = await syncCart({ api, cart, catalog: { ...catalog, bundle: null } });
+  assert.equal(dropped.length, 1);
+  assert.equal(dropped[0].kind, 'bundle');
+  assert.deepEqual(cart.lines().map((l) => l.kind), ['product']);
+  assert.equal(api.calls.filter((c) => c[0] === 'POST').length, 1);
+});

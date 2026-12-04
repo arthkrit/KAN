@@ -42,3 +42,14 @@ test('fallback result is a fresh copy', async () => {
   assert.equal(b.products['light-roast'].price_satang, 39000);
   assert.equal(FALLBACK_CATALOG.products['light-roast'].price_satang, 39000);
 });
+
+test('bundle 404 keeps the live catalog with bundle null', async () => {
+  const api = async (path) => {
+    if (path === '/products') return [{ id: 7, slug: 'light-roast', name: 'Light Roast', price_satang: 39000, in_stock: true }];
+    throw new ApiError(404, 'not_found');
+  };
+  const c = await loadCatalog(api);
+  assert.equal(c.live, true);
+  assert.equal(c.bundle, null);
+  assert.equal(c.products['light-roast'].id, 7);
+});

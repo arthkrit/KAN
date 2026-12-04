@@ -19,7 +19,7 @@ export async function syncCart({ api, cart, catalog }) {
       if (p) body = { product_id: p.id, qty: line.qty };
     } else {
       const picks = line.picks.map((s) => catalog.products[s]);
-      if (picks.every(Boolean)) body = { bundle_slug: line.bundle, picks: picks.map((p) => p.id), qty: line.qty };
+      if (catalog.bundle && catalog.bundle.slug === line.bundle && picks.every(Boolean)) body = { bundle_slug: line.bundle, picks: picks.map((p) => p.id), qty: line.qty };
     }
     if (body) {
       try {

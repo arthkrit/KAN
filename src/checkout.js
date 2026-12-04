@@ -121,6 +121,7 @@ function init() {
 
   // Show an error from any request; returns nothing. Never shows raw messages from the API.
   function handleError(e) {
+    if (outcome.state() === 'thanks') return;
     if (e && (e.status === 401 || e.code === 'unauthenticated')) return toLogin();
     if (e && e.userText) return showMsg(e.userText);
     if (e && e.code === 'cart_empty' && S.checkoutAttempts > 1) {
@@ -407,7 +408,7 @@ function init() {
     }
     if (res.status === 'failed') {
       cardIn.cvv.value = '';
-      return showMsg(res.failure_message || 'ชำระเงินไม่สำเร็จ ลองใหม่อีกครั้ง');
+      return showMsg('ชำระเงินไม่สำเร็จ กรุณาตรวจสอบข้อมูลบัตรหรือใช้บัตรอื่น');
     }
     // Card pending without a usable 3-D Secure link: do not invite another charge attempt.
     S.payLocked = true;
