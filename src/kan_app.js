@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { CART_KEY } from './web/cart.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 /* ================= data ================= */
 /* Sprite sheet built by make_sheet.py from the product photos (embedded as a data URI at build time). */
 const SHEET_URL = '__SHEET__';
+void CART_KEY; // wired to the shared cart in a later task
 const SW = 2016, SH = 1371;
 /* Edit names, colours, tasting notes and back-label copy here. */
 const FL = [
