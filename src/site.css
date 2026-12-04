@@ -70,3 +70,22 @@ a{color:inherit}
 .co-thanks h1{font:700 24px/1.35 Inter,"Noto Sans Thai","Leelawadee UI",Thonburi,sans-serif;margin:0 0 16px;outline:none}
 .co-thanks .co-btn{max-width:320px;margin-top:16px}
 @media (max-width:520px){.co-form{grid-template-columns:1fr}}
+/* orders */
+.or-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.or-row{padding:14px 16px;border:1.5px solid rgba(0,0,0,.12);border-radius:14px;background:#fbf8f4}
+.or-top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.or-no{font-weight:500;text-decoration:none}
+.or-meta{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:6px}
+.or-badge{display:inline-block;padding:3px 10px;border-radius:99px;font-size:13px;font-weight:600;background:rgba(0,0,0,.08)}
+.or-badge.tone-wait{background:#f6e3b4}
+.or-badge.tone-ok{background:#cfe8d3}
+.or-badge.tone-ship{background:#cfe0f2}
+.or-badge.tone-done{background:#b9dcc0}
+.or-badge.tone-off{background:rgba(0,0,0,.08)}
+.or-actions{display:flex;align-items:center;gap:16px;margin-top:10px}
+.or-actions .co-btn{width:auto;height:40px;font-size:15px}
+.or-actions .co-link-btn{color:#a3271c}
+.or-back{display:inline-block;margin-bottom:14px;font-size:14px}
+.or-timeline{list-style:none;margin:0;padding:0 0 0 14px;border-left:2px solid rgba(0,0,0,.15)}
+.or-timeline li{margin:0 0 10px;padding-left: 6px}
+.or-err{margin:0 0 12px}
