@@ -638,13 +638,20 @@ const store = createCart();
 let catalog = structuredClone(FALLBACK_CATALOG);
 const inStock = f => { const p = catalog.products[FL[f].slug]; return !p || p.in_stock !== false; };
 function applyCatalog() {
+  FL.forEach(f => { const p = catalog.products[f.slug]; if (p && p.name) f.name = p.name; });
   cards.forEach((c, i) => {
     const add = $('.add', c.el), ok = inStock(i);
     add.disabled = !ok;
     if (ok) add.innerHTML = PLUS; else add.textContent = 'หมด';
     add.setAttribute('aria-label', ok ? `Add a bag of ${FL[i].name} to the cart` : `${FL[i].name} is out of stock`);
   });
-  thumbs.forEach((t, i) => { t.disabled = !inStock(i); });
+  thumbs.forEach((t, i) => {
+    t.disabled = !inStock(i);
+    const nm = FL[i].name;
+    t.setAttribute('aria-label', `Add ${nm} to the pack`);
+    $('.lb', t).textContent = nm;
+  });
+  cards.forEach((c, i) => $('.pk', c.el).setAttribute('aria-label', `${FL[i].name} bar`));
   pack = pack.map(v => (v != null && !inStock(v) ? null : v));
   $('#buy .pr').textContent = formatBaht(catalog.bundle.price_satang);
   renderPack();
@@ -652,7 +659,7 @@ function applyCatalog() {
 const drawer = mountDrawer({ root: $('#drawer'), cart: store, getCatalog: () => catalog });
 basket.addEventListener('click', () => drawer.open());
 store.onChange(() => setCart(store.count()));
-setCart(store.count());
+cart = store.count(); badge.textContent = cart; badge.classList.toggle('on', cart > 0);
 addEventListener('storage', e => { if (e.key === null || e.key === CART_KEY) store.reload(); });
 loadCatalog(createApi()).then(c => { catalog = c; applyCatalog(); drawer.render(); });
 {
@@ -701,7 +708,7 @@ function smoothTo(y) {
   ss.target = y; ss.on = true;
 }
 addEventListener('wheel', e => {
-  if (e.ctrlKey || RM || COARSE || body.classList.contains('locked')) return;
+  if (e.ctrlKey || RM || COARSE || body.classList.contains('locked') || body.classList.contains('dr-lock')) return;
   if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
   e.preventDefault();
   let d = e.deltaY; if (e.deltaMode === 1) d *= 40; else if (e.deltaMode === 2) d *= innerHeight;
@@ -759,7 +766,7 @@ autoBtn.addEventListener('click', () => { autoOn = !autoOn; autoBtn.setAttribute
 if (!autoOn) autoBtn.setAttribute('aria-pressed', 'false');
 addEventListener('keydown', e => {
   ss.on = false;
-  if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && entered && heroRatio >= .5 && !e.altKey && !e.metaKey && !e.ctrlKey) {
+  if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && entered && !body.classList.contains('dr-lock') && heroRatio >= .5 && !e.altKey && !e.metaKey && !e.ctrlKey) {
     e.preventDefault(); goTo(target + (e.key === 'ArrowRight' ? 1 : -1));
   }
 });
