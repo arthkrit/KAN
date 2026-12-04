@@ -8,12 +8,12 @@ import { syncCart, warningsByLine } from './web/sync.js';
 import { statusLabel } from './web/status.js';
 import {
   validateAddress, afterOrderCreated, createSubmitGuard, countdown, pollUntilPaid,
-  bundlePicksText, readOrderParam, createWakeableSleep, withTimeout, checkOrderAtExpiry,
+  bundlePicksText, readOrderParam, createWakeableSleep, withTimeout, checkOrderAtExpiry, createSettle,
 } from './web/checkout_logic.js';
 
 export {
   validateAddress, afterOrderCreated, createSubmitGuard, countdown, pollUntilPaid,
-  bundlePicksText, readOrderParam, createWakeableSleep, withTimeout, checkOrderAtExpiry,
+  bundlePicksText, readOrderParam, createWakeableSleep, withTimeout, checkOrderAtExpiry, createSettle,
 } from './web/checkout_logic.js';
 
 const OMISE_JS = 'https://cdn.omise.co/omise.js';
@@ -48,8 +48,9 @@ function el(tag, attrs, ...kids) {
 
 const $ = (sel) => document.querySelector(sel);
 const body = (id) => $('#' + id + ' .co-body');
-const fill = (id, ...kids) => body(id).replaceChildren(...kids.flat().filter(Boolean));
-const lock = (id, on) => $('#' + id).classList.toggle('is-locked', on);
+// Both tolerate a missing section (e.g. after the thank-you view replaced #app).
+const fill = (id, ...kids) => { const b = body(id); if (b) b.replaceChildren(...kids.flat().filter(Boolean)); };
+const lock = (id, on) => { const s = $('#' + id); if (s) s.classList.toggle('is-locked', on); };
 const ordersLink = (no) => el('a', { href: no ? '/orders/' + encodeURIComponent(no) : '/orders', text: no ? 'ดูคำสั่งซื้อ' : 'ดูคำสั่งซื้อของฉัน' });
 const userError = (text) => Object.assign(new Error(text), { userText: text });
 
@@ -57,6 +58,7 @@ function init() {
   const api = createApi();
   const cart = createCart();
   const guard = createSubmitGuard();
+  const outcome = createSettle();
   const S = {
     me: null,
     orderNo: readOrderParam(location.search),
@@ -321,17 +323,26 @@ function init() {
     S.timer = null;
   }
 
+  // Errors from background checks: login only for a real 401, else a message with a link to /orders.
+  function backgroundError(e) {
+    if (e && (e.status === 401 || e.code === 'unauthenticated')) return toLogin();
+    renderClosed(errorText(e));
+  }
+
   function renderClosed(text) {
     stopPolling();
+    if (!outcome.settle('closed')) return;
     lock('sec-pay', false);
     fill('sec-pay', el('p', { class: 'co-notice' }, el('span', { text: text + ' ' }), ordersLink(null)));
   }
 
   function showThanks() {
     stopPolling();
+    if (!outcome.settle('thanks')) return;
     const o = S.order;
     const no = S.orderNo;
     const main = $('#app');
+    if (!main) return;
     main.replaceChildren(el('section', { class: 'co-thanks' },
       el('h1', { text: 'ขอบคุณครับ ได้รับคำสั่งซื้อแล้ว' }),
       el('p', {}, el('span', { text: 'หมายเลขคำสั่งซื้อ ' }), el('strong', { class: 'co-mono', text: no })),
@@ -369,7 +380,7 @@ function init() {
         stopPolling();
         checkOrderAtExpiry({ api, orderNo: S.orderNo })
           .then((r) => (r === 'paid' ? showThanks() : renderClosed('หมดเวลาชำระเงิน')))
-          .catch(() => toLogin());
+          .catch(backgroundError);
       }, 1000);
     }
     pollUntilPaid({ api, orderNo: S.orderNo, isVisible: () => document.visibilityState === 'visible', sleep: waker.sleep, signal })
@@ -377,10 +388,7 @@ function init() {
         if (r === 'paid') showThanks();
         else if (r === 'closed') renderClosed('คำสั่งซื้อนี้ถูกยกเลิกหรือหมดเวลาชำระแล้ว');
       })
-      .catch((e) => {
-        if (e && e.status === 401) return toLogin();
-        renderClosed(errorText(e));
-      });
+      .catch(backgroundError);
   }
 
   async function pay(token) {

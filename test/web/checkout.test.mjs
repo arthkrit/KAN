@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   validateAddress, afterOrderCreated, createSubmitGuard, countdown, pollUntilPaid,
-  bundlePicksText, readOrderParam, createWakeableSleep, withTimeout, checkOrderAtExpiry,
+  bundlePicksText, readOrderParam, createWakeableSleep, withTimeout, checkOrderAtExpiry, createSettle,
 } from '../../src/web/checkout_logic.js';
 import { ApiError } from '../../src/web/api.js';
 
@@ -242,4 +242,22 @@ test('checkOrderAtExpiry: one final fetch → paid or expired', async () => {
   assert.equal(await checkOrderAtExpiry({ api: fakeOrdersApi(['cancelled']).api, orderNo: 'X' }), 'expired');
   assert.equal(await checkOrderAtExpiry({ api: fakeOrdersApi([new ApiError(0, 'network')]).api, orderNo: 'X' }), 'expired');
   await assert.rejects(checkOrderAtExpiry({ api: fakeOrdersApi([new ApiError(401, 'unauthenticated')]).api, orderNo: 'X' }), (e) => e.status === 401);
+});
+
+test('createSettle: first outcome wins; thanks after closed is allowed, nothing after thanks', () => {
+  const a = createSettle();
+  assert.equal(a.state(), null);
+  assert.equal(a.settle('thanks'), true);
+  assert.equal(a.settle('closed'), false);
+  assert.equal(a.settle('thanks'), false);
+  assert.equal(a.state(), 'thanks');
+
+  const b = createSettle();
+  assert.equal(b.settle('closed'), true);
+  assert.equal(b.settle('closed'), false);
+  assert.equal(b.settle('thanks'), true);
+  assert.equal(b.settle('closed'), false);
+  assert.equal(b.state(), 'thanks');
+
+  assert.throws(() => createSettle().settle('other'), /unknown/);
 });

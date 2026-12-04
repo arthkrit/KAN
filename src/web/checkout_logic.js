@@ -122,3 +122,20 @@ export function readOrderParam(search) {
   const v = new URLSearchParams(search || '').get('order');
   return v && /^KAN-[0-9]{8}-[0-9]{4,}$/.test(v) ? v : null;
 }
+
+// One final outcome for the payment view. settle('thanks' | 'closed') returns whether that view may
+// render now: the first outcome wins, except a later 'thanks' may replace 'closed' (a payment landed
+// after we showed "expired"); nothing replaces 'thanks'.
+export function createSettle() {
+  let current = null;
+  return {
+    settle(kind) {
+      if (kind !== 'thanks' && kind !== 'closed') throw new Error('unknown outcome: ' + kind);
+      if (current === 'thanks') return false;
+      if (current === 'closed' && kind === 'closed') return false;
+      current = kind;
+      return true;
+    },
+    state: () => current,
+  };
+}
