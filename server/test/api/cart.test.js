@@ -32,6 +32,7 @@ test('add product twice merges qty', async () => {
     assert.equal(cart.items.length, 1);
     assert.equal(cart.items[0].qty, 3);
     assert.equal(cart.items[0].kind, 'product');
+    assert.equal(cart.items[0].product_id, L);
     assert.equal(cart.items[0].line_total_satang, 117000);
     assert.equal(cart.shipping_satang, 0); // 117000 >= free shipping min
     assert.ok(config.freeShippingMinSatang <= 117000);

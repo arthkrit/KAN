@@ -107,7 +107,7 @@ Another user's address id → 404.
 | DELETE | `/cart` | Empty the cart |
 
 Bundle validation (422): `picks.length = pick_count`; every pick ∈ `bundle_options`; no repeats if `allow_duplicates = false`; bundle and picks active.
-Priced view: `{ items: [{ id, kind: 'product'|'bundle', name, qty, unit_price_satang, line_total_satang, picks?: [{ product_id, name, qty }] }], subtotal_satang, discount_satang (0), shipping_satang, total_satang, warnings: [...] }`. Prices are read live from `products`/`bundles`; inactive or out-of-stock items appear with a warning instead of failing the GET.
+Priced view: `{ items: [{ id, kind: 'product'|'bundle', product_id? (product lines), name, qty, unit_price_satang, line_total_satang, picks?: [{ product_id, name, qty }] }], subtotal_satang, discount_satang (0), shipping_satang, total_satang, warnings: [...] }`. Prices are read live from `products`/`bundles`; inactive or out-of-stock items appear with a warning instead of failing the GET.
 
 ### Checkout and orders (auth)
 | Method | Path | Notes |

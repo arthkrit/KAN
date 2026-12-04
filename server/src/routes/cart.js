@@ -17,6 +17,7 @@ const cartSchema = {
         properties: {
           id: { type: 'integer' },
           kind: { type: 'string' },
+          product_id: { type: 'integer' },
           name: { type: 'string' },
           qty: { type: 'integer' },
           unit_price_satang: { type: 'integer' },
