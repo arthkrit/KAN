@@ -57,3 +57,9 @@ test('APP_ORIGIN trailing slashes are stripped', () => {
   assert.equal(loadConfig({ ...REQUIRED, APP_ORIGIN: 'https://kan.example/' }).appOrigin, 'https://kan.example');
   assert.equal(loadConfig({ ...REQUIRED, APP_ORIGIN: 'https://kan.example//' }).appOrigin, 'https://kan.example');
 });
+
+test('TRUST_PROXY defaults to false and parses true', () => {
+  assert.equal(loadConfig(REQUIRED).trustProxy, false);
+  assert.equal(loadConfig({ ...REQUIRED, TRUST_PROXY: 'true' }).trustProxy, true);
+  assert.equal(loadConfig({ ...REQUIRED, TRUST_PROXY: 'false' }).trustProxy, false);
+});

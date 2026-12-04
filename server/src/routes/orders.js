@@ -84,7 +84,7 @@ const orderSchema = {
 const summarySchema = {
   type: 'object',
   properties: Object.fromEntries(
-    ['order_no', 'status', 'subtotal_satang', 'discount_satang', 'shipping_satang', 'total_satang', 'paid_at', 'created_at']
+    ['order_no', 'status', 'subtotal_satang', 'discount_satang', 'shipping_satang', 'total_satang', 'paid_at', 'carrier', 'tracking_no', 'cancelled_at', 'created_at']
       .map((k) => [k, orderSchema.properties[k]]),
   ),
 };
@@ -121,7 +121,7 @@ export default async function orderRoutes(app) {
 
   app.get('/orders', { ...auth, schema: { response: { 200: { type: 'array', items: summarySchema } } } }, async (req) => {
     const { rows } = await db.query(
-      `select order_no, status, subtotal_satang, discount_satang, shipping_satang, total_satang, paid_at, created_at
+      `select order_no, status, subtotal_satang, discount_satang, shipping_satang, total_satang, paid_at, carrier, tracking_no, cancelled_at, created_at
          from orders where user_id = $1 order by created_at desc, id desc`,
       [req.user.id],
     );

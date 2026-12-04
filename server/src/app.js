@@ -17,7 +17,7 @@ import adminRoutes from './routes/admin.js';
 const routePlugins = [publicRoutes, authRoutes, meRoutes, addressRoutes, cartRoutes, orderRoutes, paymentRoutes, webhookRoutes, adminRoutes];
 
 export async function buildApp({ config, db, line, omise, now = () => new Date(), logger = false, plugins = [] }) {
-  const app = Fastify({ logger, ajv: { customOptions: { removeAdditional: false } } }); // reject (not strip) unknown body props
+  const app = Fastify({ logger, trustProxy: config.trustProxy, ajv: { customOptions: { removeAdditional: false } } }); // reject (not strip) unknown body props
   app.decorate('deps', { config, db, line, omise, now });
 
   await app.register(cookie, { secret: config.lineChannelSecret });

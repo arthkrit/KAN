@@ -101,3 +101,23 @@ test('customer cancel marks pending payments of the order expired', async () => 
     assert.deepEqual((await pool.query('select status from payments')).rows, [{ status: 'expired' }]);
   });
 });
+
+test('order list includes carrier, tracking_no and cancelled_at', async () => {
+  await withApi(async ({ app, pool }) => {
+    const user = await loginAs(pool);
+    const a = await place(app, pool, user);
+    const b = await place(app, pool, user);
+    await req(app, user.cookie, 'POST', `/orders/${a.order_no}/cancel`);
+    await pool.query(
+      "update orders set status = 'shipped', carrier = 'Kerry', tracking_no = 'TH123', shipped_at = now() where order_no = $1", [b.order_no]);
+    const list = (await req(app, user.cookie, 'GET', '/orders')).json();
+    const rowA = list.find((o) => o.order_no === a.order_no);
+    const rowB = list.find((o) => o.order_no === b.order_no);
+    assert.ok(rowA.cancelled_at);
+    assert.equal(rowA.carrier, null);
+    assert.equal(rowA.tracking_no, null);
+    assert.equal(rowB.carrier, 'Kerry');
+    assert.equal(rowB.tracking_no, 'TH123');
+    assert.equal(rowB.cancelled_at, null);
+  });
+});
